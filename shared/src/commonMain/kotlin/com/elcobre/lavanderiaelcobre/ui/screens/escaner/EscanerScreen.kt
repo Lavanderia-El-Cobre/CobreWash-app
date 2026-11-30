@@ -81,6 +81,7 @@ fun EscanerScreen(
     onEscanearQr: (String, onResult: (errorMsg: String?) -> Unit) -> Unit,
     onEscanearInsumo: (String, onResult: (errorMsg: String?) -> Unit) -> Unit,
     onAbrir: (Pedido) -> Unit,
+    onCerrarSesion: (() -> Unit)? = null,
 ) {
     var codigo by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -150,6 +151,16 @@ fun EscanerScreen(
                 titulo = "Escanear QR",
                 subtitulo = "Apunta al QR de una comanda o un insumo",
                 onVolver = onVolver,
+                trailing = onCerrarSesion?.let { salir ->
+                    {
+                        GlassIconButton(
+                            icon = CobreIcons.Logout,
+                            contentDescription = "Cerrar sesión",
+                            onClick = salir,
+                            size = 44.dp,
+                        )
+                    }
+                },
             )
             if (horizontal) {
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -275,12 +286,13 @@ internal fun EncabezadoSimple(
     titulo: String,
     subtitulo: String,
     onVolver: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = CobreTheme.colors
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         GlassIconButton(icon = CobreIcons.ArrowBack, contentDescription = "Volver", onClick = onVolver, size = 44.dp)
         Spacer(Modifier.width(12.dp))
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 titulo,
                 style = MaterialTheme.typography.headlineMedium,
@@ -288,6 +300,10 @@ internal fun EncabezadoSimple(
                 modifier = Modifier.semantics { heading() },
             )
             Text(subtitulo, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
         }
     }
 }

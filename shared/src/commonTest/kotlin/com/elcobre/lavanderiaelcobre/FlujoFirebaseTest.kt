@@ -83,6 +83,20 @@ class FlujoFirebaseTest {
         assertEquals(repo.detalle("P001"), vm.pedido("P001"))
     }
 
+    @Test fun reescanearComanda_permiteAbrirDetalleNuevamente() = runTest {
+        val repo = FakeComandasRepository()
+        val vm = CobreViewModel(repo, this)
+        vm.iniciarSesion(sesion)
+        advanceUntilIdle()
+        val destinos = mutableListOf<String>()
+        vm.procesarQrEscaneado("P001", { destinos += it }, { error("Primer escaneo no debe fallar") })
+        advanceUntilIdle()
+        vm.procesarQrEscaneado("P001", { destinos += it }, { error("Re-escaneo no debe fallar") })
+        advanceUntilIdle()
+        assertEquals(listOf("P001", "P001"), destinos)
+        assertEquals(2, repo.escaneos)
+    }
+
     @Test fun entregaPendiente_permiteCerrarLaComanda() {
         val pedido = pedidosFixturePrueba().first().copy(
             etapaActual = com.elcobre.lavanderiaelcobre.data.model.EtapaProceso.ENTREGA,

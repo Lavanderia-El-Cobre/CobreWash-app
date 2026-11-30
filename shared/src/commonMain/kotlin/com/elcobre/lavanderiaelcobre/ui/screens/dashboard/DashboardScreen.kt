@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.elcobre.lavanderiaelcobre.data.model.Aviso
 import com.elcobre.lavanderiaelcobre.data.model.Operario
 import com.elcobre.lavanderiaelcobre.data.model.Pedido
 import com.elcobre.lavanderiaelcobre.data.model.TipoAlerta
@@ -78,6 +80,7 @@ import com.elcobre.lavanderiaelcobre.ui.components.GlassCard
 import com.elcobre.lavanderiaelcobre.ui.components.GlassIconButton
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSearchField
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSegmentedControl
+import com.elcobre.lavanderiaelcobre.ui.components.GlassSheet
 import com.elcobre.lavanderiaelcobre.ui.components.GlassStack
 import com.elcobre.lavanderiaelcobre.ui.components.HistorialCard
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitle
@@ -128,6 +131,9 @@ fun DashboardScreen(
     onResolverAlerta: (String) -> Unit = {},
     onCerrarSesion: () -> Unit,
     mostrarTopBar: Boolean = true,
+    avisosActivos: List<Aviso> = emptyList(),
+    avisosNoLeidos: Int = 0,
+    onAbrirAvisos: () -> Unit = {},
     sharedScope: SharedTransitionScope? = null,
     animatedScope: AnimatedVisibilityScope? = null,
 ) {
@@ -168,6 +174,9 @@ fun DashboardScreen(
                         espacioInferior = espacioNav,
                         pedidos = pedidos,
                         visibles = visibles,
+                        avisosActivos = avisosActivos,
+                        avisosNoLeidos = avisosNoLeidos,
+                        onAbrirAvisos = onAbrirAvisos,
                         filtro = filtro,
                         onFiltroChange = { filtro = it },
                         busqueda = busqueda,
@@ -179,6 +188,8 @@ fun DashboardScreen(
                         onComentar = onComentar,
                         onAlerta = onAlerta,
                         onResolverAlerta = onResolverAlerta,
+                        onCerrarSesion = solicitarSalida,
+                        mostrarTopBar = mostrarTopBar,
                         sharedScope = sharedScope,
                         animatedScope = animatedScope,
                     )
@@ -188,6 +199,9 @@ fun DashboardScreen(
                         operario = operario,
                         pedidos = pedidos,
                         visibles = visibles,
+                        avisosActivos = avisosActivos,
+                        avisosNoLeidos = avisosNoLeidos,
+                        onAbrirAvisos = onAbrirAvisos,
                         filtro = filtro,
                         onFiltroChange = { filtro = it },
                         busqueda = busqueda,
@@ -229,6 +243,9 @@ private fun TabletMasterDetailLayout(
     espacioInferior: Dp,
     pedidos: List<Pedido>,
     visibles: List<Pedido>,
+    avisosActivos: List<Aviso>,
+    avisosNoLeidos: Int,
+    onAbrirAvisos: () -> Unit,
     filtro: TipoComanda?,
     onFiltroChange: (TipoComanda?) -> Unit,
     busqueda: String,
@@ -240,6 +257,8 @@ private fun TabletMasterDetailLayout(
     onComentar: (String, String) -> Unit,
     onAlerta: (String, TipoAlerta, String) -> Unit,
     onResolverAlerta: (String) -> Unit,
+    onCerrarSesion: () -> Unit,
+    mostrarTopBar: Boolean,
     sharedScope: SharedTransitionScope?,
     animatedScope: AnimatedVisibilityScope?,
 ) {
@@ -252,7 +271,30 @@ private fun TabletMasterDetailLayout(
             PedidosListColumn(
                 encabezado = {
                     item(key = "resumen") {
-                        MisTareasResumen(pedidos = pedidos, modifier = Modifier.padding(start = 4.dp, top = 12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MisTareasResumen(pedidos = pedidos, modifier = Modifier.weight(1f))
+                            if (mostrarTopBar) {
+                                GlassIconButton(
+                                    icon = CobreIcons.Logout,
+                                    contentDescription = "Cerrar sesión",
+                                    onClick = onCerrarSesion,
+                                    size = 44.dp,
+                                )
+                            }
+                        }
+                    }
+                    if (avisosActivos.isNotEmpty()) {
+                        item(key = "avisos") {
+                            BannerAvisosActivos(
+                                avisos = avisosActivos,
+                                noLeidos = avisosNoLeidos,
+                                onVerAvisos = onAbrirAvisos,
+                            )
+                        }
                     }
                     item(key = "busqueda") { SearchBar(query = busqueda, onQueryChange = onBusquedaChange) }
                     item(key = "filtros") {
@@ -306,6 +348,9 @@ private fun MobileDashboardLayout(
     operario: Operario,
     pedidos: List<Pedido>,
     visibles: List<Pedido>,
+    avisosActivos: List<Aviso>,
+    avisosNoLeidos: Int,
+    onAbrirAvisos: () -> Unit,
     filtro: TipoComanda?,
     onFiltroChange: (TipoComanda?) -> Unit,
     busqueda: String,
@@ -352,6 +397,15 @@ private fun MobileDashboardLayout(
                 }
                 item(key = "resumen") {
                     MisTareasResumen(pedidos = pedidos, conTitulo = false, modifier = Modifier.padding(bottom = 4.dp))
+                }
+                if (avisosActivos.isNotEmpty()) {
+                    item(key = "avisos") {
+                        BannerAvisosActivos(
+                            avisos = avisosActivos,
+                            noLeidos = avisosNoLeidos,
+                            onVerAvisos = onAbrirAvisos,
+                        )
+                    }
                 }
                 item(key = "busqueda") { SearchBar(query = busqueda, onQueryChange = onBusquedaChange) }
                 item(key = "filtros") {
@@ -471,6 +525,7 @@ private fun TabletDetailPane(
     modifier: Modifier = Modifier,
 ) {
     var comentarioTexto by remember(pedido?.id) { mutableStateOf("") }
+    var mostrarIncidencia by remember(pedido?.id) { mutableStateOf(false) }
     val colors = CobreTheme.colors
 
     Box(
@@ -519,7 +574,7 @@ private fun TabletDetailPane(
                     pedido = pedido,
                     onAvanzar = onAvanzar,
                     onResolverAlerta = onResolver,
-                    onReportarIncidencia = { onAlerta(TipoAlerta.INCIDENCIA, "Reporte rápido desde tablet") },
+                    onReportarIncidencia = { mostrarIncidencia = true },
                 )
 
                 TabletComentarioCard(
@@ -533,7 +588,56 @@ private fun TabletDetailPane(
 
                 HistorialCard(pedido = pedido)
             }
+
+            if (mostrarIncidencia) {
+                TabletIncidenciaSheet(
+                    pedido = pedido,
+                    onDismiss = { mostrarIncidencia = false },
+                    onConfirmar = { tipo, descripcion ->
+                        onAlerta(tipo, descripcion)
+                        mostrarIncidencia = false
+                    },
+                )
+            }
         }
+    }
+}
+
+/** Hoja para elegir el motivo de incidencia y una descripción opcional desde el panel tablet. */
+@Composable
+private fun TabletIncidenciaSheet(
+    pedido: Pedido,
+    onDismiss: () -> Unit,
+    onConfirmar: (TipoAlerta, String) -> Unit,
+) {
+    var tipo by remember(pedido.id) { mutableStateOf(TipoAlerta.INCIDENCIA) }
+    var descripcion by remember(pedido.id) { mutableStateOf("") }
+    val colors = CobreTheme.colors
+    GlassSheet(
+        onDismiss = onDismiss,
+        title = "Reportar incidencia",
+        subtitle = "${pedido.comanda} · ${pedido.cliente}",
+    ) {
+        GlassSegmentedControl(
+            options = TipoAlerta.entries,
+            selected = tipo,
+            onSelect = { tipo = it },
+            label = { it.displayName },
+        )
+        Text(tipo.descripcionCorta, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+        CobreTextField(
+            value = descripcion,
+            onValueChange = { if (it.length <= 300) descripcion = it },
+            label = "Descripción (opcional)",
+            singleLine = false,
+            minLines = 3,
+        )
+        CobreButton(
+            text = "Registrar incidencia",
+            variant = ButtonVariant.Danger,
+            fillWidth = true,
+            onClick = { onConfirmar(tipo, descripcion.trim()) },
+        )
     }
 }
 
@@ -645,6 +749,41 @@ private fun MisTareasResumen(pedidos: List<Pedido>, modifier: Modifier = Modifie
                 }
             }
         }
+    }
+}
+
+/** Banner compacto en el tablero inicial para visibilizar los avisos activos al ingresar. */
+@Composable
+private fun BannerAvisosActivos(
+    avisos: List<Aviso>,
+    noLeidos: Int,
+    onVerAvisos: () -> Unit,
+) {
+    val colors = CobreTheme.colors
+    val reciente = avisos.firstOrNull() ?: return
+    val tituloResumen = when {
+        noLeidos == 1 -> "1 aviso nuevo de administración"
+        noLeidos > 1 -> "$noLeidos avisos nuevos de administración"
+        avisos.size == 1 -> "1 aviso activo"
+        else -> "${avisos.size} avisos activos"
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CobreShapes.md)
+            .background(colors.accent.copy(alpha = if (colors.isDark) 0.16f else 0.10f))
+            .border(1.dp, colors.accent.copy(alpha = 0.28f), CobreShapes.md)
+            .clickable(onClick = onVerAvisos)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(CobreIcons.Campaign, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(tituloResumen, style = MaterialTheme.typography.labelMedium, color = colors.accent, fontWeight = FontWeight.SemiBold)
+            Text(reciente.titulo, style = MaterialTheme.typography.bodySmall, color = colors.textPrimary, maxLines = 1)
+        }
+        Text("Ver", style = MaterialTheme.typography.labelMedium, color = colors.accent, fontWeight = FontWeight.SemiBold)
     }
 }
 

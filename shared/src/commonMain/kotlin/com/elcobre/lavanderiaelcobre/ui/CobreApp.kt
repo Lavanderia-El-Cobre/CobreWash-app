@@ -297,6 +297,9 @@ private fun PestanaOperario(
             DashboardScreen(
                 operario = operario,
                 pedidos = vm.pedidos,
+                avisosActivos = vm.avisos,
+                avisosNoLeidos = vm.avisosNoLeidos,
+                onAbrirAvisos = { vm.navegar(Pantalla.Avisos) },
                 onAbrirPedido = { vm.navegar(Pantalla.Detalle(it.id)) },
                 onAvanzarEtapa = { vm.avanzarEtapa(it.id, "") },
                 onComentar = { id, nota -> vm.agregarComentario(id, nota) },
@@ -643,6 +646,7 @@ private fun EscanerDestino(vm: CobreViewModel) {
                 if (error == null) vm.navegar(Pantalla.Insumos) else onResult(error)
             }
         },
+        onCerrarSesion = { vm.cerrarSesion() },
     )
 }
 
@@ -685,6 +689,7 @@ private fun DetalleDestino(
         onComentar = { texto -> vm.agregarComentario(currentPedido.id, texto) },
         onAlerta = { tipo, comentario -> vm.registrarAlerta(currentPedido.id, tipo, comentario) },
         onResolver = { vm.resolverAlerta(currentPedido.id) },
+        onCerrarSesion = { vm.cerrarSesion() },
         sharedScope = sharedScope,
         animatedScope = animatedScope,
     )

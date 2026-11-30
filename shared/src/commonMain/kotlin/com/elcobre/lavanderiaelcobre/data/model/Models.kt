@@ -243,6 +243,7 @@ sealed interface Sesion {
 }
 
 /** Comunicado de administración visible para su equipo destinatario. */
+@Serializable
 data class Aviso(
     val id: String,
     val titulo: String,

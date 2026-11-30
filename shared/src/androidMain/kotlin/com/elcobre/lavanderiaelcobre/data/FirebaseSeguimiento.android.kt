@@ -155,11 +155,15 @@ private fun mapearAsignada(c: GetMisComandasAsignadasQuery.Data.ComandasItem): P
     )
 }
 
-/** Autoasigna al operario autenticado todas las etapas pendientes de una comanda. */
+/**
+ * Autoasigna al operario autenticado las etapas pendientes aún sin responsable de una comanda.
+ * El servidor ya valida cuenta activa, rol operario, comanda abierta y flujo completo;
+ * si `comandaEtapa_updateMany` devuelve 0 significa que las etapas ya estaban asignadas y
+ * se permite abrir el detalle igualmente al re-escanear el QR.
+ */
 actual suspend fun autoAsignarComandaFirebase(comandaId: String) = solicitud {
-    val cantidad = ExampleConnector.instance.autoAsignarComandaOperario.execute(UUID.fromString(comandaId))
-        .data.comandaEtapa_updateMany
-    if (cantidad == 0) throw OperacionComandaException("La comanda no tiene etapas pendientes para asignar.")
+    ExampleConnector.instance.autoAsignarComandaOperario.execute(UUID.fromString(comandaId))
+    Unit
 }
 
 /** Marca una etapa productiva como completada y actualiza el estado global de la comanda. */

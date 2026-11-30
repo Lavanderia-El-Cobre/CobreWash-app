@@ -116,6 +116,7 @@ fun DetalleScreen(
     onComentar: (texto: String) -> Unit,
     onAlerta: (tipo: TipoAlerta, comentario: String) -> Unit,
     onResolver: () -> Unit,
+    onCerrarSesion: (() -> Unit)? = null,
     operacionPendiente: Boolean = false,
     operacionSeq: Int = 0,
     errorOperacion: String? = null,
@@ -197,6 +198,7 @@ fun DetalleScreen(
                 alertaActiva = alertaActiva,
                 onCerrarAlerta = { alertaActiva = null },
                 onVolver = onVolver,
+                onCerrarSesion = onCerrarSesion,
                 accionHabilitada = !accionEnCurso && !operacionPendiente,
                 onAvanzar = {
                     accionEnCurso = true
@@ -280,6 +282,7 @@ private fun BoxScope.CapasDeVidrio(
     alertaActiva: TipoAlerta?,
     onCerrarAlerta: () -> Unit,
     onVolver: () -> Unit,
+    onCerrarSesion: (() -> Unit)?,
     accionHabilitada: Boolean,
     onAvanzar: () -> Unit,
     onResolver: () -> Unit,
@@ -290,6 +293,11 @@ private fun BoxScope.CapasDeVidrio(
             visible = colapsado,
             navigation = {
                 GlassIconButton(icon = CobreIcons.ArrowBack, contentDescription = "Volver", onClick = onVolver, size = 44.dp)
+            },
+            actions = onCerrarSesion?.let { salir ->
+                {
+                    GlassIconButton(icon = CobreIcons.Logout, contentDescription = "Cerrar sesión", onClick = salir, size = 44.dp)
+                }
             },
         )
         AlertaBanner(
