@@ -3,397 +3,613 @@ package com.elcobre.lavanderiaelcobre.ui.screens.login
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.elcobre.lavanderiaelcobre.data.mock.MockData
+import com.elcobre.lavanderiaelcobre.data.auth.AuthRepository
+import com.elcobre.lavanderiaelcobre.data.auth.AuthResultado
+import com.elcobre.lavanderiaelcobre.data.auth.DatosSesionGuardada
+import com.elcobre.lavanderiaelcobre.data.auth.PerfilRepository
+import com.elcobre.lavanderiaelcobre.data.auth.PerfilResultado
+import com.elcobre.lavanderiaelcobre.data.auth.SesionPersistente
+import com.elcobre.lavanderiaelcobre.data.model.Administrador
+import com.elcobre.lavanderiaelcobre.data.model.Operario
+import com.elcobre.lavanderiaelcobre.data.model.Recepcionista
+import com.elcobre.lavanderiaelcobre.data.model.Repartidor
 import com.elcobre.lavanderiaelcobre.data.model.Sesion
-import com.elcobre.lavanderiaelcobre.ui.components.BrandCtaGradient
-import com.elcobre.lavanderiaelcobre.ui.components.CobreBackground
+import com.elcobre.lavanderiaelcobre.ui.components.AvisoPrivacidad
+import com.elcobre.lavanderiaelcobre.ui.components.CobreButton
+import com.elcobre.lavanderiaelcobre.ui.components.CobreCheckbox
 import com.elcobre.lavanderiaelcobre.ui.components.CobreIcons
-import com.elcobre.lavanderiaelcobre.ui.components.GlassCard
-import com.elcobre.lavanderiaelcobre.ui.components.brandHeadingColor
-import com.elcobre.lavanderiaelcobre.ui.components.brandMutedColor
-import com.elcobre.lavanderiaelcobre.ui.components.cobreFieldColors
-import com.elcobre.lavanderiaelcobre.ui.components.pressableScale
-import com.elcobre.lavanderiaelcobre.ui.theme.Brand500
-import com.elcobre.lavanderiaelcobre.ui.theme.Brand700
-import com.elcobre.lavanderiaelcobre.ui.theme.Copper500
-import com.elcobre.lavanderiaelcobre.ui.theme.Copper600
-import com.elcobre.lavanderiaelcobre.ui.theme.StatusGreen
-import com.elcobre.lavanderiaelcobre.ui.theme.StatusGreenDark
-import com.elcobre.lavanderiaelcobre.ui.theme.StatusRed
-import com.elcobre.lavanderiaelcobre.ui.theme.StatusRedDark
+import com.elcobre.lavanderiaelcobre.ui.components.CobreTextField
+import com.elcobre.lavanderiaelcobre.ui.components.ContentCard
+import com.elcobre.lavanderiaelcobre.ui.components.GlassIconButton
+import com.elcobre.lavanderiaelcobre.ui.theme.CobreShapes
+import com.elcobre.lavanderiaelcobre.ui.theme.CobreTheme
 import com.elcobre.lavanderiaelcobre.ui.theme.cobreIsDark
+import com.elcobre.lavanderiaelcobre.data.auth.EstadoIntentos
+import com.elcobre.lavanderiaelcobre.data.auth.FalloIngreso
+import com.elcobre.lavanderiaelcobre.data.auth.IntentosIngreso
+import com.elcobre.lavanderiaelcobre.data.model.Validaciones
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import lavanderiaelcobre.shared.generated.resources.Res
 import lavanderiaelcobre.shared.generated.resources.logo
 import org.jetbrains.compose.resources.painterResource
 
-/**
- * Rol con el que ingresa el prototipo: la web no tiene este selector (el rol lo
- * resuelve el backend tras autenticar), pero el prototipo no tiene backend, así
- * que necesita una forma de elegir a qué vista entrar — se resuelve como un link
- * discreto debajo del formulario en vez de un selector prominente, para no alejar
- * el diseño del de la web más de lo estrictamente necesario.
- */
-private enum class RolLogin(val etiqueta: String) {
-    OPERARIO("Operario"),
-    ADMINISTRADOR("Administrador"),
+/** Mapea el rol de Data Connect (igual que lib/roles.ts en la web) a una sesión de la app. */
+internal fun sesionParaRol(
+    rolNombre: String,
+    nombre: String,
+): Sesion? = when (val rol = rolNombre.lowercase().trim()) {
+    // Solo los roles que existen en la tabla `rol` del backend (lib/roles.ts).
+    "operario" -> Sesion.DeOperario(Operario(nombre = nombre, rol = "Operario de planta"))
+    "admin" -> Sesion.DeAdministrador(Administrador(nombre = nombre))
+    "recepcionista" -> Sesion.DeRecepcionista(Recepcionista(nombre = nombre))
+    "repartidor", "conductor" -> Sesion.DeRepartidor(Repartidor(nombre = nombre, rol = rol.replaceFirstChar { it.uppercase() }))
+    else -> null // El rol "cliente" usa el portal web, no esta app.
 }
 
+/** Aviso de intentos restantes o bloqueo vigente, como el modal de ingreso de la web. */
+internal fun mensajeIntentos(estado: EstadoIntentos, ahoraMs: Long): String? {
+    val hasta = estado.bloqueadoHasta
+    return when {
+        hasta != null ->
+            "Demasiados intentos fallidos. Espera ${IntentosIngreso.formatoEspera(hasta - ahoraMs)} " +
+                "o restablece tu contraseña con «¿Olvidaste tu contraseña?»."
+        estado.restantes in 1..2 ->
+            "Correo o contraseña incorrectos. Te quedan ${estado.restantes} " +
+                (if (estado.restantes == 1) "intento" else "intentos") + " antes de un bloqueo temporal."
+        else -> null
+    }
+}
+
+/** Resultado de un intento de ingreso completo (credenciales, verificación y perfil). */
+private sealed interface ResultadoIngreso {
+    data class Entrar(val sesion: Sesion) : ResultadoIngreso
+    data class Rechazado(val mensaje: String) : ResultadoIngreso
+}
+
+/**
+ * Ingreso como `resolverIngreso` de la web: credenciales (con bloqueo progresivo),
+ * verificación de correo para cuentas nuevas, perfil activo con rol de personal y, si se
+ * pidió, la sesión recordada por 30 días. Ante cualquier rechazo se cierra la sesión.
+ */
+@Suppress("ReturnCount") // Una salida por cada motivo de rechazo, como la web.
+private suspend fun resolverIngreso(
+    auth: AuthRepository,
+    perfiles: PerfilRepository,
+    correo: String,
+    password: String,
+    recordarme: Boolean,
+): ResultadoIngreso {
+    val credenciales = auth.iniciarSesion(correo, password)
+    if (credenciales is AuthResultado.Error) {
+        val ahora = IntentosIngreso.ahoraMs()
+        val estado = IntentosIngreso.registrarFallo(credenciales.fallo, ahora)
+        val aviso = if (credenciales.fallo == FalloIngreso.OTRO) null else mensajeIntentos(estado, ahora)
+        return ResultadoIngreso.Rechazado(aviso ?: credenciales.mensaje)
+    }
+    IntentosIngreso.limpiar()
+    // Cuentas creadas desde el 2026-11-24: deben verificar su correo antes de entrar.
+    val rechazo = if (auth.correoPorVerificar()) {
+        val envio = auth.enviarVerificacion()
+        envio?.let { "Verifica tu correo para entrar. $it" }
+            ?: "Verifica tu correo para entrar: te enviamos un enlace a $correo. Ábrelo y vuelve a ingresar."
+    } else {
+        null
+    }
+    val perfil = if (rechazo == null) perfiles.obtenerMiPerfil() else null
+    val sesion = (perfil as? PerfilResultado.Exito)?.let { sesionParaRol(it.rolNombre, it.nombre) }
+    if (perfil !is PerfilResultado.Exito || sesion == null) {
+        auth.cerrarSesion()
+        return ResultadoIngreso.Rechazado(
+            rechazo ?: (perfil as? PerfilResultado.Error)?.mensaje ?: "Tu cuenta no tiene acceso a la app móvil.",
+        )
+    }
+    SesionPersistente.setRecordarme(recordarme)
+    if (recordarme) {
+        SesionPersistente.guardar(
+            DatosSesionGuardada(email = correo, nombre = perfil.nombre, rol = perfil.rolNombre),
+            IntentosIngreso.ahoraMs(),
+        )
+    } else {
+        SesionPersistente.limpiar()
+    }
+    return ResultadoIngreso.Entrar(sesion)
+}
+
+/**
+ * Pantalla de inicio de sesión para el personal autorizado de Lavandería El Cobre
+ * (operario, administración, recepción y reparto/conducción; excluye clientes web).
+ *
+ * Flujos principales: autenticación contra Firebase con bloqueo progresivo ante intentos
+ * fallidos, verificación obligatoria de correo en cuentas nuevas, persistencia opcional
+ * de sesión («Recordarme»), recuperación de contraseña por correo y cambio rápido de tema.
+ *
+ * Gestiona en estado local las credenciales, carga, avisos/errores y la pantalla breve de
+ * confirmación exitosa antes de entregar la [Sesion] resuelta mediante [onLogin].
+ */
 @Composable
-fun LoginScreen(onLogin: (Sesion) -> Unit) {
-    var rol by remember { mutableStateOf(RolLogin.OPERARIO) }
-    var correo by remember { mutableStateOf("") }
+fun LoginScreen(
+    onLogin: (Sesion) -> Unit,
+    onToggleTema: () -> Unit = {},
+    onInicioLoginManual: () -> Unit = {},
+) {
+    val sesionGuardada = remember { SesionPersistente.obtener(IntentosIngreso.ahoraMs()) }
+    var correo by remember { mutableStateOf(sesionGuardada?.email ?: "") }
     var password by remember { mutableStateOf("") }
+    var recordarme by remember { mutableStateOf(SesionPersistente.getRecordarme()) }
     var error by remember { mutableStateOf<String?>(null) }
+    var aviso by remember { mutableStateOf<String?>(null) }
     var visible by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var success by remember { mutableStateOf(false) }
+    var sesionLista by remember { mutableStateOf<Sesion?>(null) }
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val authRepository = remember { AuthRepository() }
+    val perfilRepository = remember { PerfilRepository() }
 
     LaunchedEffect(Unit) { visible = true }
 
-    // Loading → éxito → redirección, igual que el modal de la web (Navbar.tsx).
-    LaunchedEffect(isLoading) {
-        if (isLoading) {
-            delay(900)
-            isLoading = false
-            success = true
-        }
-    }
-
+    // Éxito → redirección, igual que el modal de la web (Navbar.tsx).
     LaunchedEffect(success) {
-        if (success) {
+        val sesion = sesionLista
+        if (success && sesion != null) {
             delay(1200)
-            onLogin(
-                when (rol) {
-                    RolLogin.OPERARIO -> Sesion.DeOperario(MockData.operario)
-                    RolLogin.ADMINISTRADOR -> Sesion.DeAdministrador(MockData.administrador)
-                },
-            )
+            onLogin(sesion)
             success = false
         }
     }
 
+    fun recuperar() {
+        if (isLoading || success) return
+        solicitarRecuperacion(
+            scope = scope,
+            email = correo.trim(),
+            authRepository = authRepository,
+            alCambiarCarga = { isLoading = it },
+            alResultado = { err, msg ->
+                error = err
+                if (msg != null) aviso = msg
+            },
+        )
+    }
+
     fun intentarEntrar() {
-        if (correo.isBlank() || password.isBlank()) {
+        if (isLoading || success) return
+        val errorLocal = validarIngresoLocal(correo, password)
+        if (errorLocal != null) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            error = "Por favor ingresa tu correo y contraseña."
-        } else {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            error = null
-            isLoading = true
+            error = errorLocal
+            return
+        }
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        error = null
+        aviso = null
+        isLoading = true
+        onInicioLoginManual()
+        scope.launch {
+            val resultado = resolverIngreso(authRepository, perfilRepository, correo.trim(), password, recordarme)
+            isLoading = false
+            when (resultado) {
+                is ResultadoIngreso.Entrar -> {
+                    sesionLista = resultado.sesion
+                    success = true
+                }
+                is ResultadoIngreso.Rechazado -> error = resultado.mensaje
+            }
         }
     }
 
-    CobreBackground {
-        Box(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
-            contentAlignment = Alignment.Center,
+    LoginLayout(
+        esquina = { LoginThemeToggle(isDark = cobreIsDark(), onClick = onToggleTema) },
+        formulario = {
+            LoginCard(
+                visible = visible,
+                success = success,
+                correo = correo,
+                onCorreoChange = { correo = it; error = null; aviso = null },
+                password = password,
+                onPasswordChange = { password = it; error = null },
+                recordarme = recordarme,
+                onRecordarmeChange = { recordarme = it },
+                error = error,
+                aviso = aviso,
+                isLoading = isLoading,
+                onSubmit = { intentarEntrar() },
+                onOlvide = { recuperar() },
+            )
+        },
+    )
+}
+
+/** Valida el correo y solicita el enlace de restablecimiento en Firebase Auth. */
+private fun solicitarRecuperacion(
+    scope: kotlinx.coroutines.CoroutineScope,
+    email: String,
+    authRepository: AuthRepository,
+    alCambiarCarga: (Boolean) -> Unit,
+    alResultado: (error: String?, aviso: String?) -> Unit,
+) {
+    if (!Validaciones.correoValido(email)) {
+        alResultado("Escribe tu correo arriba para enviarte el enlace de restablecimiento.", null)
+        return
+    }
+    alResultado(null, null)
+    alCambiarCarga(true)
+    scope.launch {
+        val problema = authRepository.recuperarContrasena(email)
+        alCambiarCarga(false)
+        val ok = if (problema == null) {
+            "Si $email tiene una cuenta, te enviamos un enlace para restablecer la contraseña. Revisa también spam."
+        } else {
+            null
+        }
+        alResultado(problema, ok)
+    }
+}
+
+/** Valida credenciales no vacías y el bloqueo local por intentos fallidos antes de llamar a Firebase. */
+private fun validarIngresoLocal(correo: String, password: String): String? {
+    if (correo.isBlank() || password.isBlank()) return "Por favor ingresa tu correo y contraseña."
+    val ahora = IntentosIngreso.ahoraMs()
+    val bloqueo = IntentosIngreso.estado(ahora)
+    return if (bloqueo.bloqueadoHasta != null) mensajeIntentos(bloqueo, ahora) else null
+}
+
+/** Ancho máximo del formulario. */
+private val AnchoFormulario = 420.dp
+
+/**
+ * Centra el contenido con scroll y respeta barras del sistema y teclado (`safeDrawing`).
+ * En pantallas horizontales anchas se divide en dos columnas: marca a la izquierda y
+ * formulario a la derecha, para que todo entre sin scroll en un teléfono acostado.
+ */
+@Composable
+private fun LoginLayout(esquina: @Composable () -> Unit, formulario: @Composable () -> Unit) {
+    val window = CobreTheme.window
+    val dosColumnas = window.isLandscape && window.width >= 640.dp
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        val altoDisponible = maxHeight
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = altoDisponible)
+                .padding(horizontal = window.gutter, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                AnimatedVisibility(
-                    visible = visible,
-                    enter = fadeIn(tween(500)) + slideInVertically(tween(500)) { it / 6 },
+            if (dosColumnas) {
+                Row(
+                    modifier = Modifier.widthIn(max = 960.dp).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(48.dp),
                 ) {
-                    GlassCard(
-                        modifier = Modifier.widthIn(max = 460.dp),
-                        shape = RoundedCornerShape(24.dp), // rounded-3xl de la web, radio de sus modales
-                        contentPadding = PaddingValues(32.dp),
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            LoginHeader()
-                            Spacer(Modifier.height(24.dp))
-                            AnimatedVisibility(visible = success) {
-                                LoginSuccess()
-                            }
-                            AnimatedVisibility(visible = !success) {
-                                LoginForm(
-                                    rol = rol,
-                                    onCambiarRol = { rol = it },
-                                    correo = correo,
-                                    onCorreoChange = { correo = it; error = null },
-                                    password = password,
-                                    onPasswordChange = { password = it; error = null },
-                                    error = error,
-                                    isLoading = isLoading,
-                                    onSubmit = { intentarEntrar() },
-                                )
-                            }
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Marca(centrada = false)
+                        Spacer(Modifier.height(24.dp))
+                        LoginFooter(centrado = false)
+                    }
+                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        formulario()
                     }
                 }
-
+            } else {
+                Marca(centrada = true)
                 Spacer(Modifier.height(24.dp))
-                LoginFooter()
+                formulario()
+                Spacer(Modifier.height(24.dp))
+                LoginFooter(centrado = true)
             }
         }
+        Box(modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) { esquina() }
     }
 }
 
 @Composable
-private fun LoginHeader() {
-    Image(
-        painter = painterResource(Res.drawable.logo),
-        contentDescription = "Lavandería El Cobre",
-        modifier = Modifier.size(50.dp),
+private fun LoginThemeToggle(isDark: Boolean, onClick: () -> Unit) {
+    GlassIconButton(
+        icon = if (isDark) CobreIcons.Sun else CobreIcons.Moon,
+        contentDescription = if (isDark) "Tema oscuro activo, cambiar a claro" else "Tema claro activo, cambiar a oscuro",
+        onClick = onClick,
+        size = 44.dp,
     )
-    Spacer(Modifier.height(12.dp))
-    Text(
-        "Iniciar Sesión",
-        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-        color = brandHeadingColor(),
-        textAlign = TextAlign.Center,
-    )
-    Spacer(Modifier.height(6.dp))
-    Text(
-        "Ingresa tus datos para acceder a tu intranet de lavandería.",
-        style = MaterialTheme.typography.bodySmall,
-        color = brandMutedColor(),
-        textAlign = TextAlign.Center,
-        modifier = Modifier.widthIn(max = 260.dp),
-    )
+}
+
+@Composable
+private fun Marca(centrada: Boolean) {
+    val colors = CobreTheme.colors
+    Column(horizontalAlignment = if (centrada) Alignment.CenterHorizontally else Alignment.Start) {
+        Image(
+            painter = painterResource(Res.drawable.logo),
+            contentDescription = "Lavandería El Cobre",
+            modifier = Modifier.size(if (centrada) 56.dp else 72.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Lavandería El Cobre",
+            style = if (centrada) MaterialTheme.typography.titleLarge else MaterialTheme.typography.displaySmall,
+            color = colors.textPrimary,
+            textAlign = if (centrada) TextAlign.Center else TextAlign.Start,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text("Intranet de planta", style = CobreTheme.text.label, color = colors.accentText)
+    }
+}
+
+@Composable
+private fun LoginCard(
+    visible: Boolean,
+    success: Boolean,
+    correo: String,
+    onCorreoChange: (String) -> Unit,
+    password: String,
+    onPasswordChange: (String) -> Unit,
+    recordarme: Boolean,
+    onRecordarmeChange: (Boolean) -> Unit,
+    error: String?,
+    aviso: String?,
+    isLoading: Boolean,
+    onSubmit: () -> Unit,
+    onOlvide: () -> Unit,
+) {
+    val colors = CobreTheme.colors
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(500)) + slideInVertically(tween(500)) { it / 8 },
+    ) {
+        ContentCard(
+            modifier = Modifier.widthIn(max = AnchoFormulario),
+            contentPadding = PaddingValues(24.dp),
+        ) {
+            Text(
+                "Iniciar sesión",
+                style = MaterialTheme.typography.headlineMedium,
+                color = colors.textPrimary,
+                modifier = Modifier.semantics { heading() },
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Ingresa tus datos para acceder a la intranet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+            Spacer(Modifier.height(20.dp))
+            AnimatedVisibility(visible = success) { LoginSuccess() }
+            AnimatedVisibility(visible = !success) {
+                LoginForm(
+                    correo = correo,
+                    onCorreoChange = onCorreoChange,
+                    password = password,
+                    onPasswordChange = onPasswordChange,
+                    recordarme = recordarme,
+                    onRecordarmeChange = onRecordarmeChange,
+                    error = error,
+                    aviso = aviso,
+                    isLoading = isLoading,
+                    onSubmit = onSubmit,
+                    onOlvide = onOlvide,
+                )
+            }
+        }
+    }
 }
 
 /** Check verde + mensaje, igual que el estado `authSuccess` del modal de la web antes de redirigir. */
 @Composable
 private fun LoginSuccess() {
-    val isDark = cobreIsDark()
-    val verde = if (isDark) StatusGreenDark else StatusGreen
+    val colors = CobreTheme.colors
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.padding(vertical = 28.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 24.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {
-        Icon(CobreIcons.CheckCircle, contentDescription = null, tint = verde, modifier = Modifier.size(48.dp))
-        Spacer(Modifier.height(14.dp))
-        Text("¡Acceso Exitoso!", style = MaterialTheme.typography.titleMedium, color = brandHeadingColor(), fontWeight = FontWeight.Bold)
+        Icon(CobreIcons.CheckCircle, contentDescription = null, tint = colors.success, modifier = Modifier.size(48.dp))
+        Spacer(Modifier.height(12.dp))
+        Text("Acceso exitoso", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
         Spacer(Modifier.height(2.dp))
-        Text(
-            "Redireccionando a tu intranet...",
-            style = MaterialTheme.typography.bodySmall,
-            color = brandMutedColor(),
-            textAlign = TextAlign.Center,
-        )
+        Text("Redireccionando a tu intranet…", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
     }
 }
 
 @Composable
 private fun LoginForm(
-    rol: RolLogin,
-    onCambiarRol: (RolLogin) -> Unit,
     correo: String,
     onCorreoChange: (String) -> Unit,
     password: String,
     onPasswordChange: (String) -> Unit,
+    recordarme: Boolean,
+    onRecordarmeChange: (Boolean) -> Unit,
     error: String?,
+    aviso: String?,
     isLoading: Boolean,
     onSubmit: () -> Unit,
+    onOlvide: () -> Unit,
 ) {
-    // Column propio: al llamarse dentro de un AnimatedVisibility (que se comporta
-    // como un Box, apilando en vez de arreglar en columna), sin esto los campos y
-    // el botón quedaban todos superpuestos en el mismo punto.
+    val colors = CobreTheme.colors
+    var passwordVisible by remember { mutableStateOf(false) }
+    // Column propio: AnimatedVisibility apila como un Box.
     Column(modifier = Modifier.fillMaxWidth()) {
         AnimatedVisibility(visible = error != null) {
-            val rojo = if (cobreIsDark()) StatusRedDark else StatusRed
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 14.dp)
-                    .background(rojo.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(bottom = 12.dp)
+                    .clip(CobreShapes.md)
+                    .background(colors.danger.copy(alpha = 0.10f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(CobreIcons.ErrorOutline, contentDescription = null, tint = rojo, modifier = Modifier.size(18.dp))
-                Text(error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = rojo)
+                Icon(CobreIcons.ErrorOutline, contentDescription = null, tint = colors.dangerText, modifier = Modifier.size(18.dp))
+                Text(error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = colors.dangerText)
             }
         }
-
-        LoginField(
+        CobreTextField(
             value = correo,
             onValueChange = onCorreoChange,
-            label = "Correo Electrónico",
+            label = "Correo electrónico",
             leadingIcon = CobreIcons.Mail,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email,
+                capitalization = KeyboardCapitalization.None,
+                imeAction = ImeAction.Next,
+            ),
         )
-        Spacer(Modifier.height(16.dp))
-
-        LoginField(
+        Spacer(Modifier.height(12.dp))
+        CobreTextField(
             value = password,
             onValueChange = onPasswordChange,
             label = "Contraseña",
             leadingIcon = CobreIcons.Lock,
-            isPassword = true,
-        )
-        Spacer(Modifier.height(8.dp))
-
-        // Texto clickeable simple, no TextButton: este último fuerza un alto
-        // mínimo táctil (~40dp) que hacía ver todo apretado. El padding en el
-        // propio clickable amplía el área táctil a ~40dp sin agrandar el texto.
-        val haptic = LocalHapticFeedback.current
-        var aviso by remember { mutableStateOf(false) }
-        LaunchedEffect(aviso) {
-            if (aviso) {
-                delay(2000)
-                aviso = false
-            }
-        }
-        val olvideInteraction = remember { MutableInteractionSource() }
-        Text(
-            "¿Olvidaste tu contraseña?",
-            style = MaterialTheme.typography.labelSmall,
-            color = Copper600,
-            modifier = Modifier
-                .align(Alignment.End)
-                .clickable(interactionSource = olvideInteraction, indication = null) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    aviso = true
+            trailingIcon = {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CobreShapes.full)
+                        .clickable(role = Role.Button) { passwordVisible = !passwordVisible },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (passwordVisible) CobreIcons.VisibilityOff else CobreIcons.Visibility,
+                        contentDescription = if (passwordVisible) "Ocultar contraseña" else "Mostrar contraseña",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
-                .padding(vertical = 10.dp),
+            },
+            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (!isLoading) onSubmit() }),
         )
-        AnimatedVisibility(visible = aviso) {
+        Spacer(Modifier.height(12.dp))
+        val haptic = LocalHapticFeedback.current
+        RecordarmeYOlvideFila(
+            recordarme = recordarme,
+            onRecordarmeChange = onRecordarmeChange,
+            enabled = !isLoading,
+            onOlvideContrasena = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onOlvide()
+            },
+        )
+        AnimatedVisibility(visible = aviso != null) {
             Text(
-                "Disponible próximamente",
-                style = MaterialTheme.typography.labelSmall,
-                color = brandMutedColor(),
-                modifier = Modifier.align(Alignment.End),
+                aviso.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-
-        Spacer(Modifier.height(16.dp))
-
-        val interaction = remember { MutableInteractionSource() }
-        Button(
-            onClick = onSubmit,
-            enabled = !isLoading,
-            interactionSource = interaction,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .pressableScale(interaction)
-                .background(BrandCtaGradient, RoundedCornerShape(16.dp)),
-            shape = RoundedCornerShape(16.dp),
-            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-            } else {
-                Text("Ingresar", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        CambiarRolLink(rol, onCambiarRol)
-    }
-}
-
-/** Link discreto para elegir con qué rol entrar; ver nota en [RolLogin]. */
-@Composable
-private fun CambiarRolLink(rol: RolLogin, onCambiarRol: (RolLogin) -> Unit) {
-    val otro = if (rol == RolLogin.OPERARIO) RolLogin.ADMINISTRADOR else RolLogin.OPERARIO
-    val interaction = remember { MutableInteractionSource() }
-    Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-        Text(
-            "¿Ingresas como ${otro.etiqueta.lowercase()}? ",
-            style = MaterialTheme.typography.labelSmall,
-            color = brandMutedColor(),
-        )
-        Text(
-            "Cambiar",
-            style = MaterialTheme.typography.labelSmall,
-            color = Copper600,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier
-                .pressableScale(interaction)
-                .clickable(interactionSource = interaction, indication = null) { onCambiarRol(otro) }
-                .padding(vertical = 10.dp),
-        )
+        Spacer(Modifier.height(12.dp))
+        CobreButton(text = "Ingresar", onClick = onSubmit, loading = isLoading, fillWidth = true)
     }
 }
 
 @Composable
-private fun LoginFooter() {
-    Text(
-        "v1.0.4-beta · Lavandería El Cobre S.A.",
-        style = MaterialTheme.typography.labelSmall,
-        color = Brand700.copy(alpha = 0.5f),
-    )
-    Text(
-        "Demostración de Prototipo",
-        style = MaterialTheme.typography.labelSmall,
-        color = Copper500.copy(alpha = 0.4f),
-        fontWeight = FontWeight.Bold,
-    )
-}
-
-@Composable
-private fun LoginField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String?,
-    leadingIcon: ImageVector,
-    isPassword: Boolean = false,
+private fun RecordarmeYOlvideFila(
+    recordarme: Boolean,
+    onRecordarmeChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    onOlvideContrasena: () -> Unit,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = label?.let { { Text(it) } },
-        singleLine = true,
+    val colors = CobreTheme.colors
+    val haptic = LocalHapticFeedback.current
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        leadingIcon = {
-            Icon(leadingIcon, contentDescription = null, tint = Brand700, modifier = Modifier.size(20.dp))
-        },
-        visualTransformation = if (isPassword) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        keyboardOptions = KeyboardOptions.Default,
-        colors = cobreFieldColors(),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        CobreCheckbox(
+            checked = recordarme,
+            onCheckedChange = {
+                if (!enabled) return@CobreCheckbox
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onRecordarmeChange(it)
+            },
+            label = "Recordarme",
+        )
+        Text(
+            "¿Olvidaste tu contraseña?",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.accentText,
+            modifier = Modifier
+                .clickable(enabled = enabled, role = Role.Button, onClick = onOlvideContrasena)
+                .padding(vertical = 12.dp),
+        )
+    }
+}
+
+@Composable
+private fun LoginFooter(centrado: Boolean) {
+    val colors = CobreTheme.colors
+    Column(horizontalAlignment = if (centrado) Alignment.CenterHorizontally else Alignment.Start) {
+        AvisoPrivacidad()
+        Spacer(Modifier.height(12.dp))
+        Text("Lavandería El Cobre · Gestión interna", style = CobreTheme.text.label, color = colors.textSecondary)
+        Text("Acceso seguro para personal autorizado", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+    }
 }

@@ -1,26 +1,19 @@
 package com.elcobre.lavanderiaelcobre.ui.screens.configuracion
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,183 +25,196 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.elcobre.lavanderiaelcobre.data.model.Operario
-import com.elcobre.lavanderiaelcobre.ui.components.BrandCtaGradient
-import com.elcobre.lavanderiaelcobre.ui.components.CobreBackground
+import com.elcobre.lavanderiaelcobre.ui.components.AvisoPrivacidad
+import com.elcobre.lavanderiaelcobre.ui.components.ButtonVariant
+import com.elcobre.lavanderiaelcobre.ui.components.CobreButton
+import com.elcobre.lavanderiaelcobre.ui.components.CobreSwitch
 import com.elcobre.lavanderiaelcobre.ui.components.CobreIcons
-import com.elcobre.lavanderiaelcobre.ui.components.GlassCard
-import com.elcobre.lavanderiaelcobre.ui.components.brandHeadingColor
-import com.elcobre.lavanderiaelcobre.ui.components.brandMutedColor
-import com.elcobre.lavanderiaelcobre.ui.components.pressableScale
-import com.elcobre.lavanderiaelcobre.ui.theme.Brand500
+import com.elcobre.lavanderiaelcobre.ui.components.ContentCard
+import com.elcobre.lavanderiaelcobre.ui.components.GlassAlert
+import com.elcobre.lavanderiaelcobre.ui.components.GlassSegmentedControl
+import com.elcobre.lavanderiaelcobre.ui.components.LargeTitleScreen
+import com.elcobre.lavanderiaelcobre.ui.components.SectionLabel
+import com.elcobre.lavanderiaelcobre.ui.components.readableWidth
+import com.elcobre.lavanderiaelcobre.ui.components.rememberAccionesPendientes
+import com.elcobre.lavanderiaelcobre.ui.theme.CobreShapes
+import com.elcobre.lavanderiaelcobre.ui.theme.CobreTheme
 import com.elcobre.lavanderiaelcobre.ui.theme.ModoTema
-import com.elcobre.lavanderiaelcobre.ui.theme.StatusRed
-import com.elcobre.lavanderiaelcobre.ui.theme.StatusRedDark
-import com.elcobre.lavanderiaelcobre.ui.theme.cobreIsDark
 
-/** Configuración del operario: cuenta, apariencia (picker Claro/Oscuro/Sistema) y cierre de sesión. */
+/**
+ * Pantalla transversal de ajustes para todos los roles de personal (operario,
+ * administración, recepción y reparto).
+ *
+ * Agrupa información de cuenta, seguridad opcional ([onCambiarContrasena]), privacidad,
+ * apariencia (Claro/Oscuro/Sistema), accesibilidad (reducción de transparencia) y cierre
+ * de sesión con confirmación. Permite inyectar secciones específicas por rol mediante
+ * [extra] y mantiene localmente el estado de sus diálogos/hojas.
+ */
 @Composable
 fun ConfiguracionScreen(
-    operario: Operario,
+    nombre: String,
+    rol: String,
     modoTema: ModoTema,
     onCambiarTema: (ModoTema) -> Unit,
     onCerrarSesion: () -> Unit,
+    applySystemBarsInsets: Boolean = true,
+    reducirTransparencia: Boolean = false,
+    onCambiarReducirTransparencia: (Boolean) -> Unit = {},
+    onCambiarContrasena: ((actual: String, nueva: String, resultado: (String?) -> Unit) -> Unit)? = null,
+    extra: (LazyListScope.() -> Unit)? = null,
 ) {
     var confirmandoSalida by remember { mutableStateOf(false) }
+    var cambiandoContrasena by remember { mutableStateOf(false) }
+    val pendientes = rememberAccionesPendientes()
     val haptic = LocalHapticFeedback.current
 
-    CobreBackground {
-        Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
-            Text("Configuración", style = MaterialTheme.typography.headlineMedium, color = brandHeadingColor())
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "Tu cuenta, apariencia y sesión.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = brandMutedColor(),
-            )
-            Spacer(Modifier.height(20.dp))
-
-            CuentaCard(operario)
-            Spacer(Modifier.height(16.dp))
-            AparienciaCard(modoTema = modoTema, onCambiarTema = onCambiarTema)
-            Spacer(Modifier.height(16.dp))
-            CerrarSesionBoton(
+    LargeTitleScreen(
+        title = "Ajustes",
+        subtitle = "Tu cuenta, apariencia y sesión.",
+        applySystemBarsInsets = applySystemBarsInsets,
+    ) {
+        item { Seccion("Cuenta") { CuentaCard(nombre, rol) } }
+        if (onCambiarContrasena != null) {
+            item { Seccion("Seguridad") { FilaCambiarContrasena(onClick = { cambiandoContrasena = true }) } }
+        }
+        extra?.invoke(this)
+        item { Seccion("Privacidad") { AvisoPrivacidad(mostrarTarjeta = true) } }
+        item {
+            Seccion("Apariencia") {
+                ContentCard {
+                    GlassSegmentedControl(
+                        options = ModoTema.entries,
+                        selected = modoTema,
+                        onSelect = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCambiarTema(it)
+                        },
+                        label = { it.etiqueta },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(modoTema.descripcion, style = MaterialTheme.typography.bodySmall, color = CobreTheme.colors.textSecondary)
+                }
+            }
+        }
+        item {
+            Seccion("Accesibilidad") {
+                ReducirTransparenciaFila(activo = reducirTransparencia, onCambiar = onCambiarReducirTransparencia)
+            }
+        }
+        item {
+            CobreButton(
+                text = "Cerrar sesión",
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     confirmandoSalida = true
                 },
+                variant = ButtonVariant.Danger,
+                icon = CobreIcons.Logout,
+                fillWidth = true,
+                modifier = Modifier.readableWidth().padding(top = 8.dp),
             )
         }
     }
 
     if (confirmandoSalida) {
-        AlertDialog(
-            onDismissRequest = { confirmandoSalida = false },
-            title = { Text("¿Cerrar sesión?") },
-            text = { Text("Deberás volver a ingresar tus datos para acceder de nuevo.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmandoSalida = false
-                    onCerrarSesion()
-                }) {
-                    val accent = if (cobreIsDark()) StatusRedDark else StatusRed
-                    Text("Cerrar sesión", color = accent, fontWeight = FontWeight.Bold)
-                }
+        val mensajeSalida = if (pendientes.isNotEmpty()) {
+            val cant = pendientes.size
+            val texto = if (cant == 1) "1 acción guardada sin enviar" else "$cant acciones guardadas sin enviar"
+            "Tienes $texto. Si cierras sesión quedarán retenidas en este teléfono hasta que vuelvas a ingresar " +
+                "con tu cuenta (máximo 72 h antes de vencer)."
+        } else {
+            "Deberás volver a ingresar tus datos para acceder de nuevo."
+        }
+        GlassAlert(
+            title = "¿Cerrar sesión?",
+            message = mensajeSalida,
+            confirmText = "Cerrar sesión",
+            onConfirm = {
+                confirmandoSalida = false
+                onCerrarSesion()
             },
-            dismissButton = {
-                TextButton(onClick = { confirmandoSalida = false }) { Text("Cancelar") }
-            },
+            onDismiss = { confirmandoSalida = false },
+            destructive = true,
         )
+    }
+    if (cambiandoContrasena && onCambiarContrasena != null) {
+        CambiarContrasenaSheet(onCambiar = onCambiarContrasena, onCerrar = { cambiandoContrasena = false })
     }
 }
 
 @Composable
-private fun CuentaCard(operario: Operario) {
-    GlassCard(modifier = Modifier.fillMaxWidth(), elevation = 10.dp) {
+private fun FilaCambiarContrasena(onClick: () -> Unit) {
+    val colors = CobreTheme.colors
+    ContentCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(CobreIcons.Lock, contentDescription = null, tint = colors.accent)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Cambiar contraseña", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                Text(
+                    "Confirma tu contraseña actual para elegir una nueva.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+            androidx.compose.material3.Icon(CobreIcons.ChevronRight, contentDescription = null, tint = colors.textSecondary)
+        }
+    }
+}
+
+/** Grupo con encabezado, como las listas agrupadas de iOS. */
+@Composable
+private fun Seccion(titulo: String, content: @Composable () -> Unit) {
+    Column(modifier = Modifier.readableWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel(titulo, modifier = Modifier.padding(start = 4.dp))
+        content()
+    }
+}
+
+@Composable
+private fun CuentaCard(nombre: String, rol: String) {
+    val colors = CobreTheme.colors
+    ContentCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                modifier = Modifier.size(48.dp).background(BrandCtaGradient, RoundedCornerShape(50)),
+                modifier = Modifier.size(48.dp).clip(CobreShapes.full).background(colors.primaryFill),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    operario.nombre.trim().take(1).uppercase(),
+                    nombre.trim().take(1).uppercase().ifEmpty { "?" },
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
+                    color = colors.onPrimaryFill,
                 )
             }
             Spacer(Modifier.width(14.dp))
             Column {
-                Text(operario.nombre, style = MaterialTheme.typography.titleMedium, color = brandHeadingColor())
-                Text("${operario.rol} · ${operario.turno}", style = MaterialTheme.typography.bodySmall, color = brandMutedColor())
+                Text(nombre, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                Text(rol, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
             }
         }
     }
 }
 
+/** Toda la tarjeta actúa como interruptor para ampliar el área táctil y la accesibilidad. */
 @Composable
-private fun AparienciaCard(modoTema: ModoTema, onCambiarTema: (ModoTema) -> Unit) {
-    GlassCard(modifier = Modifier.fillMaxWidth(), elevation = 8.dp) {
-        Column {
-            Text("Apariencia", style = MaterialTheme.typography.titleSmall, color = brandHeadingColor())
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Elige cómo se ve la app en este dispositivo.",
-                style = MaterialTheme.typography.bodySmall,
-                color = brandMutedColor(),
-            )
-            Spacer(Modifier.height(14.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ModoTema.entries.forEach { opcion ->
-                    ModoTemaOpcion(
-                        modo = opcion,
-                        activo = modoTema == opcion,
-                        onClick = { onCambiarTema(opcion) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModoTemaOpcion(modo: ModoTema, activo: Boolean, onClick: () -> Unit) {
-    val isDark = cobreIsDark()
-    val interaction = remember { MutableInteractionSource() }
-    val borde = if (activo) Brand500 else (if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f))
-    val fondo = if (activo) Brand500.copy(alpha = 0.10f) else Color.Transparent
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressableScale(interaction)
-            .clip(RoundedCornerShape(14.dp))
-            .background(fondo)
-            .border(1.dp, borde, RoundedCornerShape(14.dp))
-            .clickable(interactionSource = interaction, indication = null) { onClick() }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun ReducirTransparenciaFila(activo: Boolean, onCambiar: (Boolean) -> Unit) {
+    val colors = CobreTheme.colors
+    ContentCard(
+        modifier = Modifier.toggleable(value = activo, role = Role.Switch, onValueChange = onCambiar),
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .background(if (activo) Brand500 else brandMutedColor().copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (activo) {
-                Icon(CobreIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Reducir transparencia", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                Text(
+                    "Barras y botones opacos en vez de vidrio. Mejora la lectura y el rendimiento.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
             }
+            Spacer(Modifier.width(12.dp))
+            CobreSwitch(checked = activo)
         }
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(
-                modo.etiqueta,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (activo) Brand500 else brandHeadingColor(),
-                fontWeight = FontWeight.Bold,
-            )
-            Text(modo.descripcion, style = MaterialTheme.typography.bodySmall, color = brandMutedColor())
-        }
-    }
-}
-
-@Composable
-private fun CerrarSesionBoton(onClick: () -> Unit) {
-    val isDark = cobreIsDark()
-    val accent = if (isDark) StatusRedDark else StatusRed
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressableScale(interaction)
-            .background(accent.copy(alpha = if (isDark) 0.16f else 0.10f), RoundedCornerShape(16.dp))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(CobreIcons.Logout, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-        Text("Cerrar sesión", style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.SemiBold)
     }
 }

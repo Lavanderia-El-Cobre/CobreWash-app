@@ -14,27 +14,32 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,48 +49,64 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.elcobre.lavanderiaelcobre.data.model.Pedido
 import com.elcobre.lavanderiaelcobre.data.model.TipoAlerta
-import com.elcobre.lavanderiaelcobre.data.model.TipoEvento
-import com.elcobre.lavanderiaelcobre.ui.components.BrandCtaGradient
-import com.elcobre.lavanderiaelcobre.ui.components.CobreBackground
+import com.elcobre.lavanderiaelcobre.ui.components.CobreButton
 import com.elcobre.lavanderiaelcobre.ui.components.CobreIcons
+import com.elcobre.lavanderiaelcobre.ui.components.CobreTextField
+import com.elcobre.lavanderiaelcobre.ui.components.CompactTitleBar
+import com.elcobre.lavanderiaelcobre.ui.components.ContentCard
 import com.elcobre.lavanderiaelcobre.ui.components.EtapasTimeline
-import com.elcobre.lavanderiaelcobre.ui.components.GlassCard
+import com.elcobre.lavanderiaelcobre.ui.components.GlassIconButton
+import com.elcobre.lavanderiaelcobre.ui.components.GlassStack
+import com.elcobre.lavanderiaelcobre.ui.components.GlassSurface
+import com.elcobre.lavanderiaelcobre.ui.components.HistorialCard
+import com.elcobre.lavanderiaelcobre.ui.components.SectionLabel
 import com.elcobre.lavanderiaelcobre.ui.components.StageProgress
 import com.elcobre.lavanderiaelcobre.ui.components.StatusChip
 import com.elcobre.lavanderiaelcobre.ui.components.alertaColor
 import com.elcobre.lavanderiaelcobre.ui.components.alertaIcon
-import com.elcobre.lavanderiaelcobre.ui.components.brandHeadingColor
-import com.elcobre.lavanderiaelcobre.ui.components.brandMutedColor
-import com.elcobre.lavanderiaelcobre.ui.components.cobreFieldColors
 import com.elcobre.lavanderiaelcobre.ui.components.etapaColors
 import com.elcobre.lavanderiaelcobre.ui.components.etapaIcon
-import com.elcobre.lavanderiaelcobre.ui.components.eventoColor
-import com.elcobre.lavanderiaelcobre.ui.components.eventoIcon
 import com.elcobre.lavanderiaelcobre.ui.components.pressableScale
 import com.elcobre.lavanderiaelcobre.ui.components.prioridadColors
+import com.elcobre.lavanderiaelcobre.ui.components.rememberShellContentPadding
+import com.elcobre.lavanderiaelcobre.ui.components.rememberTitleCollapsed
 import com.elcobre.lavanderiaelcobre.ui.components.sharedTag
 import com.elcobre.lavanderiaelcobre.ui.components.tipoIcon
-import com.elcobre.lavanderiaelcobre.ui.theme.Brand100
-import com.elcobre.lavanderiaelcobre.ui.theme.Brand400
-import com.elcobre.lavanderiaelcobre.ui.theme.Brand500
-import com.elcobre.lavanderiaelcobre.ui.theme.Brand700
-import com.elcobre.lavanderiaelcobre.ui.theme.Copper600
-import com.elcobre.lavanderiaelcobre.ui.theme.Copper700
-import com.elcobre.lavanderiaelcobre.ui.theme.DarkOnSurface
-import com.elcobre.lavanderiaelcobre.ui.theme.DarkOutline
-import com.elcobre.lavanderiaelcobre.ui.theme.DarkSurface1
-import com.elcobre.lavanderiaelcobre.ui.theme.DarkSurface2
-import com.elcobre.lavanderiaelcobre.ui.theme.cobreIsDark
+import com.elcobre.lavanderiaelcobre.ui.theme.CobreShapes
+import com.elcobre.lavanderiaelcobre.ui.theme.CobreTheme
+import com.elcobre.lavanderiaelcobre.ui.theme.GlassLevel
 
+/** Ancho a partir del cual el detalle se divide en dos columnas (estado | acciones e historial). */
+private val AnchoDosColumnas = 720.dp
+
+/** Alto reservado arriba para la barra con el botón de volver. */
+private val AltoBarraSuperior = 56.dp
+
+/** Alto reservado abajo para la barra de acción flotante. */
+private val AltoBarraAccion = 92.dp
+
+/**
+ * Detalle operativo de una comanda para el operario de planta (accesible desde el tablero
+ * o mediante escaneo QR).
+ *
+ * Presenta el flujo de producción, datos operativos de Firebase, notas de avance,
+ * generación/resolución de alertas bloqueantes e historial. Se renderiza de borde a borde
+ * con dos capas de vidrio flotantes (barra superior colapsable y barra de acción inferior)
+ * y se divide en dos columnas cuando el ancho alcanza [AnchoDosColumnas].
+ *
+ * Mantiene en estado local el borrador de comentario, el banner temporal de alerta y un
+ * bloqueo transitorio contra doble toque para uso con guantes en planta.
+ */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun DetalleScreen(
@@ -95,6 +116,11 @@ fun DetalleScreen(
     onComentar: (texto: String) -> Unit,
     onAlerta: (tipo: TipoAlerta, comentario: String) -> Unit,
     onResolver: () -> Unit,
+    onCerrarSesion: (() -> Unit)? = null,
+    operacionPendiente: Boolean = false,
+    operacionSeq: Int = 0,
+    errorOperacion: String? = null,
+    avisoOperacion: String? = null,
     sharedScope: SharedTransitionScope? = null,
     animatedScope: AnimatedVisibilityScope? = null,
 ) {
@@ -102,78 +128,78 @@ fun DetalleScreen(
     var alertaActiva by remember { mutableStateOf<TipoAlerta?>(null) }
     val haptic = LocalHapticFeedback.current
 
-    // El banner de alerta se auto-descarta tras unos segundos.
-    LaunchedEffect(alertaActiva) {
-        if (alertaActiva != null) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            kotlinx.coroutines.delay(3800)
-            alertaActiva = null
-        }
-    }
+    AutoDescartarAlerta(alertaActiva) { alertaActiva = null }
 
-    // Protege avanzar/resolver/generar alerta de un doble-tap (frecuente con
-    // guantes en planta): se deshabilita al primer tap y se reactiva recién
-    // cuando el pedido recompuesto refleja el cambio real.
+    // Protege avanzar/resolver/generar alerta de un doble toque (frecuente con
+    // guantes en planta): se deshabilita al primer toque y se reactiva al completarse
+    // cualquier operación (incluido encolado offline o respuesta síncrona).
     var accionEnCurso by remember { mutableStateOf(false) }
-    LaunchedEffect(pedido.etapaActual, pedido.estaBloqueado, pedido.historial.size) {
-        accionEnCurso = false
-    }
+    DesbloquearAccionEnCurso(
+        pedido = pedido,
+        accionEnCurso = accionEnCurso,
+        operacionPendiente = operacionPendiente,
+        operacionSeq = operacionSeq,
+        errorOperacion = errorOperacion,
+        avisoOperacion = avisoOperacion,
+        onLiberar = { accionEnCurso = false },
+    )
 
-    CobreBackground {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Encabezado(
-                    pedido = pedido,
-                    onVolver = onVolver,
-                    sharedScope = sharedScope,
-                    animatedScope = animatedScope,
-                )
+    val scroll = rememberScrollState()
+    val colapsado by rememberTitleCollapsed(scroll)
+    val gutter = CobreTheme.window.gutter
 
-                DetalleInfo(pedido = pedido)
-
-                StepperCard(pedido = pedido)
-
-                AccionesCard(
-                    pedido = pedido,
-                    comentario = comentario,
-                    onComentarioChange = { comentario = it },
-                    comentarHabilitado = comentario.isNotBlank(),
-                    onComentar = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onComentar(comentario)
-                        comentario = ""
-                    },
-                    alertaHabilitada = !pedido.estaBloqueado && !accionEnCurso,
-                    onAlerta = { tipo ->
-                        accionEnCurso = true
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onAlerta(tipo, comentario)
-                        comentario = ""
-                        alertaActiva = tipo
-                    },
-                )
-
-                HistorialCard(pedido = pedido)
-
-                // Espacio para que el último contenido no quede oculto tras la barra de acción fija.
-                Spacer(Modifier.height(96.dp))
+    GlassStack(
+        modifier = Modifier.fillMaxSize(),
+        background = { fuente ->
+            BoxWithConstraints(modifier = fuente) {
+                val dosColumnas = maxWidth >= AnchoDosColumnas
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scroll)
+                        .padding(
+                            rememberShellContentPadding(
+                                PaddingValues(start = gutter, end = gutter, top = AltoBarraSuperior, bottom = AltoBarraAccion),
+                            ),
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Encabezado(pedido = pedido, sharedScope = sharedScope, animatedScope = animatedScope)
+                    val acciones: @Composable () -> Unit = {
+                        AccionesCard(
+                            pedido = pedido,
+                            comentario = comentario,
+                            onComentarioChange = { comentario = it.take(288) },
+                            onComentar = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onComentar(comentario)
+                                comentario = ""
+                            },
+                            alertaHabilitada = !pedido.estaBloqueado && !accionEnCurso && !operacionPendiente,
+                            onAlerta = { tipo ->
+                                accionEnCurso = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onAlerta(tipo, comentario)
+                                comentario = ""
+                                alertaActiva = tipo
+                            },
+                        )
+                        HistorialCard(pedido = pedido)
+                    }
+                    errorOperacion?.let { MensajeError(it) }
+                    ContenidoDetalle(dosColumnas = dosColumnas, pedido = pedido, acciones = acciones)
+                }
             }
-
-            AlertaBanner(
-                alerta = alertaActiva,
-                onCerrar = { alertaActiva = null },
-                modifier = Modifier.align(Alignment.TopCenter).padding(20.dp),
-            )
-
-            BottomActionBar(
+        },
+        overlay = {
+            CapasDeVidrio(
                 pedido = pedido,
-                habilitado = !accionEnCurso,
+                colapsado = colapsado,
+                alertaActiva = alertaActiva,
+                onCerrarAlerta = { alertaActiva = null },
+                onVolver = onVolver,
+                onCerrarSesion = onCerrarSesion,
+                accionHabilitada = !accionEnCurso && !operacionPendiente,
                 onAvanzar = {
                     accionEnCurso = true
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -187,118 +213,196 @@ fun DetalleScreen(
                     comentario = ""
                     alertaActiva = null
                 },
-                modifier = Modifier.align(Alignment.BottomCenter),
             )
+        },
+    )
+}
+
+/** Distribuye las tarjetas informativas y de acción en una o dos columnas según el ancho disponible. */
+@Composable
+private fun ContenidoDetalle(
+    dosColumnas: Boolean,
+    pedido: Pedido,
+    acciones: @Composable () -> Unit,
+) {
+    if (dosColumnas) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                DetalleInfo(pedido)
+                DatosFirebase(pedido)
+                ProcesoCard(pedido)
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                acciones()
+            }
+        }
+    } else {
+        DetalleInfo(pedido)
+        DatosFirebase(pedido)
+        ProcesoCard(pedido)
+        acciones()
+    }
+}
+
+/** Libera el candado anti doble-toque cuando concluye la operación o expira el respaldo temporal. */
+@Composable
+private fun DesbloquearAccionEnCurso(
+    pedido: Pedido,
+    accionEnCurso: Boolean,
+    operacionPendiente: Boolean,
+    operacionSeq: Int,
+    errorOperacion: String?,
+    avisoOperacion: String?,
+    onLiberar: () -> Unit,
+) {
+    LaunchedEffect(
+        pedido.etapaActual,
+        pedido.estaBloqueado,
+        pedido.historial.size,
+        operacionPendiente,
+        operacionSeq,
+        errorOperacion,
+        avisoOperacion,
+    ) {
+        onLiberar()
+    }
+    LaunchedEffect(accionEnCurso, operacionPendiente) {
+        if (accionEnCurso && !operacionPendiente) {
+            kotlinx.coroutines.delay(1_500)
+            onLiberar()
         }
     }
+}
+
+/** Barra superior (volver + comanda al colapsar), aviso de alerta y barra de acción: la capa de vidrio del detalle. */
+@Composable
+private fun BoxScope.CapasDeVidrio(
+    pedido: Pedido,
+    colapsado: Boolean,
+    alertaActiva: TipoAlerta?,
+    onCerrarAlerta: () -> Unit,
+    onVolver: () -> Unit,
+    onCerrarSesion: (() -> Unit)?,
+    accionHabilitada: Boolean,
+    onAvanzar: () -> Unit,
+    onResolver: () -> Unit,
+) {
+    Column(modifier = Modifier.align(Alignment.TopCenter)) {
+        CompactTitleBar(
+            title = pedido.comanda,
+            visible = colapsado,
+            navigation = {
+                GlassIconButton(icon = CobreIcons.ArrowBack, contentDescription = "Volver", onClick = onVolver, size = 44.dp)
+            },
+            actions = onCerrarSesion?.let { salir ->
+                {
+                    GlassIconButton(icon = CobreIcons.Logout, contentDescription = "Cerrar sesión", onClick = salir, size = 44.dp)
+                }
+            },
+        )
+        AlertaBanner(
+            alerta = alertaActiva,
+            onCerrar = onCerrarAlerta,
+            modifier = Modifier.padding(horizontal = CobreTheme.window.gutter, vertical = 8.dp),
+        )
+    }
+    BarraAccion(
+        pedido = pedido,
+        habilitado = accionHabilitada,
+        onAvanzar = onAvanzar,
+        onResolver = onResolver,
+        modifier = Modifier.align(Alignment.BottomCenter),
+    )
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun Encabezado(
     pedido: Pedido,
-    onVolver: () -> Unit,
     sharedScope: SharedTransitionScope? = null,
     animatedScope: AnimatedVisibilityScope? = null,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        val interaction = remember { MutableInteractionSource() }
-        val backDark = cobreIsDark()
-        Box(
-            modifier = Modifier
-                .pressableScale(interaction)
-                .size(46.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (backDark) DarkSurface2 else Color.White.copy(alpha = 0.6f))
-                .clickable(interactionSource = interaction, indication = null) { onVolver() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                CobreIcons.ArrowBack,
-                contentDescription = "Volver",
-                tint = if (backDark) DarkOnSurface else Copper700,
-                modifier = Modifier.size(24.dp),
-            )
-        }
-        Spacer(Modifier.width(12.dp))
+    val colors = CobreTheme.colors
+    val etapa = etapaColors(pedido.etapaActual)
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
         // Elemento compartido que "vuela" desde la tarjeta del Dashboard.
-        val etapa = etapaColors(pedido.etapaActual)
         Box(
             modifier = Modifier
                 .sharedTag("icono-${pedido.comanda}", sharedScope, animatedScope)
-                .size(44.dp)
-                .background(etapa.accent.copy(alpha = 0.16f), RoundedCornerShape(12.dp)),
+                .size(52.dp)
+                .clip(CobreShapes.lg)
+                .background(etapa.container),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(etapaIcon(pedido.etapaActual), contentDescription = null, tint = etapa.accent, modifier = Modifier.size(24.dp))
+            Icon(etapaIcon(pedido.etapaActual), contentDescription = null, tint = etapa.accent, modifier = Modifier.size(26.dp))
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(16.dp))
         Column {
-            Text(pedido.comanda, style = MaterialTheme.typography.headlineMedium, color = brandHeadingColor())
-            Text(pedido.cliente, style = MaterialTheme.typography.bodyMedium, color = brandMutedColor())
+            Text(pedido.comanda, style = CobreTheme.text.largeTitle, color = colors.textPrimary)
+            Text(pedido.cliente, style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetalleInfo(pedido: Pedido) {
+    val colors = CobreTheme.colors
     val etapa = etapaColors(pedido.etapaActual)
     val prioridad = prioridadColors(pedido.prioridad)
-    val isDark = cobreIsDark()
-    val tipoAccent = if (isDark) Brand400 else Copper700
-    GlassCard(modifier = Modifier.fillMaxWidth(), tint = etapa.accent, elevation = 22.dp) {
-        Column {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusChip(pedido.etapaActual.corto, etapa.container, etapa.content, icon = etapaIcon(pedido.etapaActual))
-                StatusChip("Prioridad ${pedido.prioridad.displayName}", prioridad.container, prioridad.content)
-            }
-            Spacer(Modifier.height(10.dp))
+    ContentCard(modifier = Modifier.fillMaxWidth()) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatusChip(pedido.etapaActual.corto, etapa.container, etapa.content, icon = etapaIcon(pedido.etapaActual))
             StatusChip(
-                pedido.tipo.displayName,
-                tipoAccent.copy(alpha = if (isDark) 0.16f else 0.10f),
-                tipoAccent,
+                if (pedido.estadoComandaDb == null) "Prioridad ${pedido.prioridad.displayName}" else "Prioridad no definida",
+                prioridad.container,
+                prioridad.content,
+            )
+            StatusChip(
+                if (pedido.estadoComandaDb == null) pedido.tipo.displayName else "Comanda registrada",
+                colors.surfaceMuted,
+                colors.textSecondary,
                 icon = tipoIcon(pedido.tipo),
             )
-            Spacer(Modifier.height(16.dp))
-            Text(pedido.tipoServicio, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
-            Spacer(Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                DatoColumna("Piezas", "${pedido.piezas}")
-                DatoColumna("Plazo de entrega", pedido.plazoEntrega)
-            }
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "Etapa ${pedido.indiceEtapa + 1} de ${pedido.totalEtapas} · ${pedido.etapaActual.displayName}",
-                style = MaterialTheme.typography.labelSmall,
-                color = brandMutedColor(),
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(8.dp))
-            StageProgress(
-                flujo = pedido.flujo,
-                etapaActual = pedido.etapaActual,
-                accent = etapa.accent,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
+        Spacer(Modifier.height(16.dp))
+        Text(pedido.tipoServicio, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+        Spacer(Modifier.height(12.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            DatoColumna("Piezas", "${pedido.piezas}")
+            DatoColumna("Plazo de entrega", pedido.plazoEntrega)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "Etapa ${pedido.indiceEtapa + 1} de ${pedido.totalEtapas} · ${pedido.etapaActual.displayName}",
+            style = CobreTheme.text.label,
+            color = colors.textSecondary,
+        )
+        Spacer(Modifier.height(8.dp))
+        StageProgress(
+            flujo = pedido.flujo,
+            etapaActual = pedido.etapaActual,
+            accent = etapa.accent,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
 @Composable
 private fun DatoColumna(titulo: String, valor: String) {
+    val colors = CobreTheme.colors
     Column {
-        Text(titulo.uppercase(), style = MaterialTheme.typography.labelSmall, color = brandMutedColor())
+        Text(titulo, style = CobreTheme.text.label, color = colors.textSecondary)
         Spacer(Modifier.height(2.dp))
-        Text(valor, style = MaterialTheme.typography.titleMedium, color = brandHeadingColor())
+        Text(valor, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
     }
 }
 
 @Composable
-private fun StepperCard(pedido: Pedido) {
-    GlassCard(modifier = Modifier.fillMaxWidth(), elevation = 10.dp) {
-        Column {
-            Text("Proceso productivo", style = MaterialTheme.typography.titleMedium, color = brandHeadingColor())
-            Spacer(Modifier.height(16.dp))
+private fun ProcesoCard(pedido: Pedido) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("Proceso productivo", modifier = Modifier.padding(start = 4.dp))
+        ContentCard(modifier = Modifier.fillMaxWidth()) {
             EtapasTimeline(flujo = pedido.flujo, indiceActual = pedido.indiceEtapa)
         }
     }
@@ -309,59 +413,57 @@ private fun AccionesCard(
     pedido: Pedido,
     comentario: String,
     onComentarioChange: (String) -> Unit,
-    comentarHabilitado: Boolean,
     onComentar: () -> Unit,
     alertaHabilitada: Boolean,
     onAlerta: (TipoAlerta) -> Unit,
 ) {
-    GlassCard(modifier = Modifier.fillMaxWidth(), elevation = 10.dp) {
-        Column {
-            Text("Actualizar estado", style = MaterialTheme.typography.titleMedium, color = brandHeadingColor())
-            Spacer(Modifier.height(12.dp))
-            
+    val colors = CobreTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("Actualizar estado", modifier = Modifier.padding(start = 4.dp))
+        ContentCard(modifier = Modifier.fillMaxWidth()) {
             val alerta = pedido.alertaActiva
             if (alerta != null) {
                 val color = alertaColor(alerta)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(color.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                        .clip(CobreShapes.md)
+                        .background(color.copy(alpha = 0.10f))
                         .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(CobreIcons.Warning, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "Proceso detenido por: ${alerta.displayName}. Resuelve para continuar.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = color
+                        color = color,
                     )
                 }
                 Spacer(Modifier.height(12.dp))
             }
 
-            OutlinedTextField(
+            CobreTextField(
                 value = comentario,
                 onValueChange = onComentarioChange,
-                label = { Text("Comentario del avance (opcional)") },
-                modifier = Modifier.fillMaxWidth(),
+                label = "Comentario del avance (opcional)",
+                singleLine = false,
                 minLines = 2,
-                shape = RoundedCornerShape(14.dp),
-                keyboardOptions = KeyboardOptions.Default,
                 trailingIcon = {
-                    IconButton(onClick = onComentar, enabled = comentarHabilitado) {
-                        Icon(CobreIcons.Send, contentDescription = "Agregar comentario", tint = Brand700, modifier = Modifier.size(20.dp))
+                    IconButton(onClick = onComentar, enabled = comentario.isNotBlank()) {
+                        Icon(
+                            CobreIcons.Send,
+                            contentDescription = "Agregar comentario",
+                            tint = colors.accent,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 },
-                colors = cobreFieldColors(),
             )
             Spacer(Modifier.height(20.dp))
-            Text("Generar alerta", style = MaterialTheme.typography.titleSmall, color = brandHeadingColor())
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            Text("Generar alerta", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TipoAlerta.entries.forEach { tipo ->
                     BotonAlerta(
                         tipo = tipo,
@@ -375,76 +477,53 @@ private fun AccionesCard(
     }
 }
 
-/** Barra fija al fondo con la acción principal: avanzar de etapa, o resolver si el pedido está bloqueado. */
+/**
+ * Barra de acción flotante de vidrio con la acción principal en cobre: avanzar de
+ * etapa, o resolver la incidencia si el pedido está bloqueado.
+ */
 @Composable
-private fun BottomActionBar(
+private fun BarraAccion(
     pedido: Pedido,
     habilitado: Boolean,
     onAvanzar: () -> Unit,
     onResolver: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = cobreIsDark()
-    val barColor = if (isDark) DarkSurface1 else Color.White
     val siguiente = pedido.siguienteEtapa
-    val interaction = remember { MutableInteractionSource() }
-
-    Column(modifier = modifier.fillMaxWidth().background(barColor)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(if (isDark) DarkOutline else Brand100),
-        )
-        Box(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 12.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        GlassSurface(
+            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+            shape = CobreShapes.full,
+            floating = true,
+            contentPadding = PaddingValues(6.dp),
+        ) {
             if (pedido.estaBloqueado) {
-                Button(
+                CobreButton(
+                    text = "Resolver incidencia",
                     onClick = onResolver,
+                    icon = CobreIcons.CheckCircle,
                     enabled = habilitado,
-                    interactionSource = interaction,
-                    modifier = Modifier.fillMaxWidth().height(56.dp).pressableScale(interaction),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Copper600),
-                ) {
-                    Icon(CobreIcons.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "Resolver Incidencia",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                    fillWidth = true,
+                )
             } else {
-                val avanzarBrush = if (siguiente != null) BrandCtaGradient
-                    else androidx.compose.ui.graphics.SolidColor(Brand500.copy(alpha = 0.35f))
-                Button(
+                CobreButton(
+                    text = when {
+                        siguiente != null -> "Avanzar a ${siguiente.corto}"
+                        pedido.puedeCompletar -> "Marcar entregada"
+                        else -> "Proceso completado"
+                    },
                     onClick = onAvanzar,
-                    enabled = siguiente != null && habilitado,
-                    interactionSource = interaction,
-                    modifier = Modifier.fillMaxWidth().height(56.dp).pressableScale(interaction)
-                        .background(avanzarBrush, RoundedCornerShape(16.dp)),
-                    shape = RoundedCornerShape(16.dp),
-                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                    ),
-                ) {
-                    Icon(
-                        if (siguiente != null) CobreIcons.ArrowForward else CobreIcons.DoneAll,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (siguiente != null) "Avanzar a ${siguiente.corto}" else "Proceso completado",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                    icon = if (pedido.puedeCompletar) CobreIcons.ArrowForward else CobreIcons.DoneAll,
+                    enabled = pedido.puedeCompletar && habilitado,
+                    fillWidth = true,
+                )
             }
         }
     }
@@ -452,14 +531,22 @@ private fun BottomActionBar(
 
 @Composable
 private fun BotonAlerta(tipo: TipoAlerta, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val color = if (enabled) alertaColor(tipo) else Color.Gray.copy(alpha = 0.5f)
+    val color = alertaColor(tipo)
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
+            .alpha(if (enabled) 1f else 0.4f)
             .pressableScale(interaction)
-            .clip(RoundedCornerShape(14.dp))
-            .background(color.copy(alpha = 0.12f))
-            .then(if (enabled) Modifier.clickable(interactionSource = interaction, indication = null) { onClick() } else Modifier)
+            .clip(CobreShapes.md)
+            .background(color.copy(alpha = 0.10f))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClickLabel = "Reportar ${tipo.displayName}",
+                onClick = onClick,
+            )
             .padding(vertical = 14.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -475,79 +562,7 @@ private fun BotonAlerta(tipo: TipoAlerta, onClick: () -> Unit, modifier: Modifie
     }
 }
 
-@Composable
-private fun HistorialCard(pedido: Pedido) {
-    GlassCard(modifier = Modifier.fillMaxWidth(), elevation = 8.dp) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(CobreIcons.History, contentDescription = null, tint = brandHeadingColor(), modifier = Modifier.size(22.dp))
-                Text("Historial de avances y comentarios", style = MaterialTheme.typography.titleMedium, color = brandHeadingColor())
-            }
-            Spacer(Modifier.height(16.dp))
-            if (pedido.historial.isEmpty()) {
-                Text(
-                    "Sin eventos registrados todavía.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = brandMutedColor().copy(alpha = 0.85f),
-                )
-            }
-            pedido.historial.forEachIndexed { index, evento ->
-                EventoFila(
-                    tipo = evento.tipo,
-                    titulo = evento.titulo,
-                    detalle = evento.detalle,
-                    hora = evento.hora,
-                    autor = evento.autor,
-                    esUltimo = index == pedido.historial.size - 1,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EventoFila(
-    tipo: TipoEvento,
-    titulo: String,
-    detalle: String,
-    hora: String,
-    autor: String,
-    esUltimo: Boolean,
-) {
-    val color = eventoColor(tipo)
-    Row(modifier = Modifier.fillMaxWidth()) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(color.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(eventoIcon(tipo), contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
-            }
-            if (!esUltimo) {
-                Box(
-                    modifier = Modifier
-                        .width(2.dp)
-                        .height(28.dp)
-                        .background(Brand700.copy(alpha = 0.12f)),
-                )
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f).padding(bottom = if (esUltimo) 0.dp else 14.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(titulo, style = MaterialTheme.typography.titleSmall, color = brandHeadingColor(), modifier = Modifier.weight(1f))
-                Text(hora, style = MaterialTheme.typography.labelSmall, color = brandMutedColor())
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(detalle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f))
-            Text("· $autor", style = MaterialTheme.typography.labelSmall, color = brandMutedColor().copy(alpha = 0.85f))
-        }
-    }
-}
-
+/** Aviso flotante de vidrio tras generar una alerta; se auto-descarta. */
 @Composable
 private fun AlertaBanner(
     alerta: TipoAlerta?,
@@ -560,30 +575,81 @@ private fun AlertaBanner(
         exit = slideOutVertically(tween(300)) { -it } + fadeOut(tween(300)),
         modifier = modifier,
     ) {
+        // Respaldo mientras corre la animación de salida y `alerta` ya pasó a null.
         val tipo = alerta ?: TipoAlerta.RETRASO
         val color = alertaColor(tipo)
-        GlassCard(
-            tint = color,
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+        val colors = CobreTheme.colors
+        GlassSurface(
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+            level = GlassLevel.Thick,
+            floating = true,
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(color.copy(alpha = 0.16f)),
+                    modifier = Modifier.size(40.dp).clip(CobreShapes.md).background(color.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(alertaIcon(tipo), contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
                 }
-                Column(modifier = Modifier.width(220.dp)) {
-                    Text("Alerta generada: ${tipo.displayName}", style = MaterialTheme.typography.titleSmall, color = color)
-                    Text(tipo.descripcionCorta, style = MaterialTheme.typography.bodySmall, color = brandMutedColor())
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Alerta generada: ${tipo.displayName}", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                    Text(tipo.descripcionCorta, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                 }
                 IconButton(onClick = onCerrar) {
-                    Icon(CobreIcons.Close, contentDescription = "Cerrar", tint = color, modifier = Modifier.size(20.dp))
+                    Icon(CobreIcons.Close, contentDescription = "Cerrar", tint = colors.textSecondary, modifier = Modifier.size(20.dp))
                 }
             }
+        }
+    }
+}
+
+/** Datos de la comanda que vienen de Firebase (información operativa y prendas). */
+@Composable
+private fun DatosFirebase(pedido: Pedido) {
+    if (pedido.datosComanda.isEmpty()) return
+    val colors = CobreTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("Información operativa", modifier = Modifier.padding(start = 4.dp))
+        ContentCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                pedido.datosComanda.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary) }
+                if (pedido.prendas.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("Prendas", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                    pedido.prendas.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MensajeError(mensaje: String) {
+    val colors = CobreTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CobreShapes.md)
+            .background(colors.danger.copy(alpha = 0.10f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(CobreIcons.ErrorOutline, contentDescription = null, tint = colors.dangerText, modifier = Modifier.size(18.dp))
+        Text(mensaje, style = MaterialTheme.typography.bodySmall, color = colors.dangerText)
+    }
+}
+
+/** El banner de alerta se auto-descarta tras unos segundos, con vibración al aparecer. */
+@Composable
+private fun AutoDescartarAlerta(alerta: TipoAlerta?, descartar: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(alerta) {
+        if (alerta != null) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            kotlinx.coroutines.delay(3800)
+            descartar()
         }
     }
 }

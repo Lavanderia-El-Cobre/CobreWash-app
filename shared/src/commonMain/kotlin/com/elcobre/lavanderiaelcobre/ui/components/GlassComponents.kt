@@ -15,18 +15,17 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,44 +37,35 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import com.elcobre.lavanderiaelcobre.data.model.EtapaProceso
-import com.elcobre.lavanderiaelcobre.ui.theme.BackgroundWarm
-import com.elcobre.lavanderiaelcobre.ui.theme.Brand100
-import com.elcobre.lavanderiaelcobre.ui.theme.Brand200
-import com.elcobre.lavanderiaelcobre.ui.theme.Brand400
-import com.elcobre.lavanderiaelcobre.ui.theme.Brand50
-import com.elcobre.lavanderiaelcobre.ui.theme.Brand500
-import com.elcobre.lavanderiaelcobre.ui.theme.Brand700
-import com.elcobre.lavanderiaelcobre.ui.theme.Copper200
-import com.elcobre.lavanderiaelcobre.ui.theme.Copper600
-import com.elcobre.lavanderiaelcobre.ui.theme.DarkBg
-import com.elcobre.lavanderiaelcobre.ui.theme.DarkOnSurface
-import com.elcobre.lavanderiaelcobre.ui.theme.DarkOnSurfaceMuted
-import com.elcobre.lavanderiaelcobre.ui.theme.DarkOutline
-import com.elcobre.lavanderiaelcobre.ui.theme.DarkSurface1
-import com.elcobre.lavanderiaelcobre.ui.theme.DarkSurface2
-import com.elcobre.lavanderiaelcobre.ui.theme.ForegroundStone
-import com.elcobre.lavanderiaelcobre.ui.theme.Neutral50
-import com.elcobre.lavanderiaelcobre.ui.theme.Sky200
-import com.elcobre.lavanderiaelcobre.ui.theme.Sky500
+import com.elcobre.lavanderiaelcobre.ui.theme.CobreShapes
+import com.elcobre.lavanderiaelcobre.ui.theme.CobreSpacing
+import com.elcobre.lavanderiaelcobre.ui.theme.CobreTheme
 import com.elcobre.lavanderiaelcobre.ui.theme.StatusGreen
 import com.elcobre.lavanderiaelcobre.ui.theme.StatusGreenDark
-import com.elcobre.lavanderiaelcobre.ui.theme.TextSecondaryLight
 import com.elcobre.lavanderiaelcobre.ui.theme.cobreIsDark
 
-/** Escala sutil al presionar; usa el mismo InteractionSource que el clickable del elemento. */
+/**
+ * Aplica una contracción elástica sutil al presionar usando `graphicsLayer` (sin relayout).
+ * Debe compartir el mismo [interactionSource] que el modificador clickable/selectable del control.
+ */
 @Composable
 fun Modifier.pressableScale(
     interactionSource: MutableInteractionSource,
@@ -94,176 +84,183 @@ fun Modifier.pressableScale(
 }
 
 /**
- * Fondo de pantalla con gradiente de marca y blobs de color desenfocados, replica los
- * valores de `app/intranet/layout.tsx`. Se monta una sola vez en la raíz de la app
- * ([com.elcobre.lavanderiaelcobre.ui.CobreApp]), detrás de la navegación: si se
- * recreara en cada pantalla (como antes), el blur —costoso— se recalcularía en cada
- * cambio de destino y el fondo se deslizaría junto con la transición, dando la
- * sensación de que toda la pantalla se recarga en vez de solo su contenido.
+ * Fondo de la app: el `background` del tema con dos manchas de color muy tenues
+ * (cobre arriba, índigo abajo) para que el vidrio de la navegación tenga algo que
+ * refractar sin romper el minimalismo. Se monta una sola vez en la raíz
+ * ([com.elcobre.lavanderiaelcobre.ui.CobreApp]), detrás de la navegación, para no
+ * recrearlo ni deslizarlo en cada cambio de pantalla.
+ *
+ * Las manchas son degradados radiales (ya difusos): sin `Modifier.blur`, que era
+ * costoso y en Android < 12 no hacía nada.
  */
 @Composable
 fun CobreBackdrop(modifier: Modifier = Modifier) {
-    val isDark = cobreIsDark()
-    val bgGradient = if (isDark) {
-        Brush.verticalGradient(colors = listOf(DarkBg, DarkBg, DarkSurface1))
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(BackgroundWarm, Brand100.copy(alpha = 0.16f), BackgroundWarm),
-        )
-    }
-
+    val colors = CobreTheme.colors
+    val alphaCobre = if (colors.isDark) 0.10f else 0.14f
+    val alphaIndigo = if (colors.isDark) 0.10f else 0.08f
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(bgGradient),
+            .background(colors.background),
     ) {
-        // Los 3 blobs se mantienen en ambos temas (solo baja su opacidad en oscuro)
-        // para que el fondo oscuro no quede plano.
-        val brandBlobAlpha = if (isDark) 0.10f else 0.25f
-        val copperBlobAlpha = if (isDark) 0.10f else 0.28f
-        val skyBlobAlpha = if (isDark) 0.05f else 0.12f
-        val brandBlobColor = if (isDark) Brand500 else Brand200
-        val copperBlobColor = if (isDark) Copper600 else Copper200
-        val skyBlobColor = if (isDark) Sky500 else Sky200
-
         Box(
             modifier = Modifier
-                .size(360.dp)
-                .graphicsLayer { translationX = 140f; translationY = -160f }
-                .blur(100.dp)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(copperBlobColor.copy(alpha = copperBlobAlpha), Color.Transparent),
-                    ),
-                    shape = RoundedCornerShape(percent = 50),
-                ),
+                .size(420.dp)
+                .align(Alignment.TopEnd)
+                .graphicsLayer { translationX = 160f; translationY = -180f }
+                .background(Brush.radialGradient(listOf(colors.accent.copy(alpha = alphaCobre), Color.Transparent))),
         )
         Box(
             modifier = Modifier
-                .size(400.dp)
+                .size(460.dp)
                 .align(Alignment.BottomStart)
-                .graphicsLayer { translationX = -60f; translationY = 160f }
-                .blur(110.dp)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(brandBlobColor.copy(alpha = brandBlobAlpha), Color.Transparent),
-                    ),
-                    shape = RoundedCornerShape(percent = 50),
-                ),
-        )
-        Box(
-            modifier = Modifier
-                .size(300.dp)
-                .align(Alignment.CenterStart)
-                .graphicsLayer { translationX = -100f; translationY = -120f }
-                .blur(100.dp)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(skyBlobColor.copy(alpha = skyBlobAlpha), Color.Transparent),
-                    ),
-                    shape = RoundedCornerShape(percent = 50),
-                ),
+                .graphicsLayer { translationX = -180f; translationY = 200f }
+                .background(Brush.radialGradient(listOf(colors.info.copy(alpha = alphaIndigo), Color.Transparent))),
         )
     }
 }
 
 /**
- * Contenedor de contenido de pantalla: solo aplica el inset de `systemBars` para que
- * nada quede tapado por las barras de Android. El fondo visual lo pinta [CobreBackdrop]
- * una sola vez en la raíz; este composable ya no lo dibuja para no recrearlo por pantalla.
+ * Contenedor de pantalla: aplica el inset de `systemBars` (si [applySystemBarsInsets])
+ * y el espacio de la navegación flotante ([LocalShellPadding]) para que nada quede
+ * tapado por las barras del sistema ni por el vidrio.
  */
 @Composable
 fun CobreBackground(
     modifier: Modifier = Modifier,
+    applySystemBarsInsets: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.systemBars),
+            .then(if (applySystemBarsInsets) Modifier.windowInsetsPadding(WindowInsets.systemBars) else Modifier)
+            .padding(LocalShellPadding.current),
     ) {
         content()
     }
 }
 
-/** Tarjeta con efecto glassmorphism: fondo translúcido, borde fino y sombra con tinte de marca. */
+/**
+ * Tarjeta de contenido. Pese al nombre ya no es vidrio: con Liquid Glass el vidrio
+ * queda para la capa de navegación y el contenido usa superficies sólidas con borde
+ * fino (como [ContentCard]). [elevation] y [tint] se conservan por compatibilidad con
+ * las llamadas existentes: la tarjeta minimal no lleva sombra teñida.
+ */
+@Suppress("UnusedParameter")
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(16.dp), // rounded-2xl de la web, radio por defecto de sus tarjetas
+    shape: RoundedCornerShape = CobreShapes.lg,
     contentPadding: PaddingValues = PaddingValues(20.dp),
-    elevation: Dp = 18.dp,
-    tint: Color = Brand500,
+    elevation: Dp = 0.dp,
+    tint: Color = Color.Unspecified,
     stripe: Color? = null,
     content: @Composable () -> Unit,
 ) {
-    val isDark = cobreIsDark()
-
-    // En oscuro, superficie sólida en vez de blanco translúcido: la translucidez
-    // hacía ver el modo oscuro lavado. remember evita reconstruir estos Brush en
-    // cada recomposición (relevante cuando hay varias GlassCard en una lista).
-    val bgColor = remember(isDark) {
-        if (isDark) {
-            Brush.verticalGradient(colors = listOf(Color(0xFF212127), DarkSurface1))
-        } else {
-            Brush.linearGradient(colors = listOf(Color.White, Neutral50.copy(alpha = 0.94f)))
-        }
+    Box(modifier = modifier.superficieContenido(shape, stripe).padding(contentPadding)) {
+        content()
     }
+}
 
-    val borderBrush = remember(isDark) {
-        if (isDark) {
-            Brush.verticalGradient(colors = listOf(Color.White.copy(alpha = 0.10f), DarkOutline.copy(alpha = 0.6f)))
-        } else {
-            Brush.linearGradient(colors = listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.4f)))
-        }
-    }
-
-    Box(
+/**
+ * Tarjeta de contenido: superficie sólida, borde fino, sin sombra. Con [onClick] se
+ * hunde levemente al presionarla. [stripe] dibuja una franja de color a la izquierda
+ * (estado o prioridad).
+ */
+@Composable
+fun ContentCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(CobreSpacing.s16),
+    stripe: Color? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    // Las tarjetas son bloques: ocupan todo el ancho que les da su contenedor.
+    Column(
         modifier = modifier
-            .shadow(
-                elevation = if (isDark) (elevation / 2f) else elevation,
-                shape = shape,
-                ambientColor = if (isDark) Color.Black else Brand700.copy(alpha = 0.08f),
-                spotColor = if (isDark) Color.Black else tint.copy(alpha = 0.14f),
-            )
-            .clip(shape)
-            .background(bgColor)
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.pressableScale(interaction, pressedScale = 0.98f) else Modifier)
+            .superficieContenido(CobreShapes.lg, stripe)
             .then(
-                if (stripe != null) {
-                    Modifier.drawBehind {
-                        drawRect(color = stripe, size = Size(5.dp.toPx(), size.height))
-                    }
+                if (onClick != null) {
+                    Modifier.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
                 } else {
                     Modifier
                 },
             )
-            .border(width = if (isDark) 1.dp else 0.5.dp, brush = borderBrush, shape = shape)
             .padding(contentPadding),
-    ) {
-        content()
-    }
+        content = content,
+    )
+}
+
+/**
+ * Aplica el acabado común de tarjetas de contenido: superficie sólida, franja lateral opcional
+ * de 4 dp para indicar estado/prioridad y borde fino (1 dp en oscuro para mantener contraste).
+ */
+@Composable
+private fun Modifier.superficieContenido(shape: Shape, stripe: Color?): Modifier {
+    val colors = CobreTheme.colors
+    return this
+        .clip(shape)
+        .background(colors.surface)
+        .then(
+            if (stripe != null) {
+                Modifier.drawBehind { drawRect(color = stripe, size = Size(4.dp.toPx(), size.height)) }
+            } else {
+                Modifier
+            },
+        )
+        .border(width = if (colors.isDark) 1.dp else 0.5.dp, color = colors.hairline, shape = shape)
+}
+
+/**
+ * Encabezado de sección de listas agrupadas, en texto normal (sin mayúsculas forzadas).
+ * Se expone como encabezado semántico (`heading`) para lectores de pantalla.
+ */
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = CobreTheme.text.label,
+        color = CobreTheme.colors.textSecondary,
+        modifier = modifier.semantics { heading() },
+    )
 }
 
 /** Colores unificados para los campos de texto (login, búsqueda, comentario). */
 @Composable
 fun cobreFieldColors(): TextFieldColors {
-    val isDark = cobreIsDark()
+    val colors = CobreTheme.colors
     return OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = if (isDark) Brand400 else Brand500,
-        unfocusedBorderColor = if (isDark) DarkOutline else Brand500.copy(alpha = 0.35f),
-        focusedLabelColor = if (isDark) Brand400 else Brand700,
-        unfocusedLabelColor = if (isDark) DarkOnSurfaceMuted else Brand700.copy(alpha = 0.75f),
-        cursorColor = if (isDark) Brand400 else Copper600,
-        focusedContainerColor = if (isDark) DarkSurface2 else Color.White.copy(alpha = 0.5f),
-        unfocusedContainerColor = if (isDark) DarkSurface1 else Color.White.copy(alpha = 0.35f),
-        focusedTextColor = if (isDark) DarkOnSurface else ForegroundStone,
-        unfocusedTextColor = if (isDark) DarkOnSurface else ForegroundStone,
-        focusedPlaceholderColor = if (isDark) DarkOnSurfaceMuted else Brand700.copy(alpha = 0.6f),
-        unfocusedPlaceholderColor = if (isDark) DarkOnSurfaceMuted else Brand700.copy(alpha = 0.6f),
+        focusedBorderColor = colors.accent,
+        unfocusedBorderColor = colors.fieldBorder,
+        focusedLabelColor = colors.accentText,
+        unfocusedLabelColor = colors.textSecondary,
+        cursorColor = colors.accent,
+        focusedContainerColor = colors.surface,
+        unfocusedContainerColor = colors.surface,
+        focusedTextColor = colors.textPrimary,
+        unfocusedTextColor = colors.textPrimary,
+        focusedPlaceholderColor = colors.textSecondary,
+        unfocusedPlaceholderColor = colors.textSecondary,
+        focusedLeadingIconColor = colors.textSecondary,
+        unfocusedLeadingIconColor = colors.textSecondary,
+        focusedTrailingIconColor = colors.textSecondary,
+        unfocusedTrailingIconColor = colors.textSecondary,
+        errorBorderColor = colors.danger,
+        errorLabelColor = colors.dangerText,
+        errorCursorColor = colors.danger,
+        errorSupportingTextColor = colors.dangerText,
+        errorContainerColor = colors.surface,
     )
 }
 
-/** Marca un elemento como compartido entre pantallas para la transición animada; no-op si no hay scopes disponibles. */
+/**
+ * Marca un elemento como compartido entre pantallas para animar su transición; no tiene efecto
+ * cuando no se proveen ambos scopes (por ejemplo en vistas aisladas o pruebas).
+ */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun Modifier.sharedTag(
@@ -325,13 +322,16 @@ fun EtapasTimeline(flujo: List<EtapaProceso>, indiceActual: Int, modifier: Modif
     }
 }
 
-/** Color del nodo por estado (no por tipo de etapa), igual que el timeline de la web: completada = verde, activa = marca. */
+/**
+ * Color del nodo por estado (no por tipo de etapa), igual que la línea de tiempo de la web:
+ * completada = verde, activa = información (índigo), pendiente = neutro (`null`).
+ */
 @Composable
 private fun etapaEstadoAccent(completada: Boolean, activa: Boolean): Color? {
     val isDark = cobreIsDark()
     return when {
         completada -> if (isDark) StatusGreenDark else StatusGreen
-        activa -> if (isDark) Brand400 else Brand500
+        activa -> CobreTheme.colors.info
         else -> null
     }
 }
@@ -352,9 +352,9 @@ private fun EtapaTimelineRow(
     val isDark = cobreIsDark()
     val estadoAccent = etapaEstadoAccent(completada, activa)
     val activo = completada || activa
-    val inactiveCircle = if (isDark) DarkSurface2 else Color.White.copy(alpha = 0.6f)
-    val inactiveContent = if (isDark) DarkOnSurfaceMuted else Brand700.copy(alpha = 0.55f)
-    val lineTrack = if (isDark) DarkOutline else Brand700.copy(alpha = 0.15f)
+    val inactiveCircle = CobreTheme.colors.surfaceMuted
+    val inactiveContent = CobreTheme.colors.textSecondary
+    val lineTrack = CobreTheme.colors.hairline
 
     Row(modifier = Modifier.fillMaxWidth()) {
         EtapaNodo(
@@ -475,12 +475,12 @@ fun StatusChip(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
 ) {
+    // Etiqueta (no control): radio `sm` de DESIGN.md, sin borde.
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
+            .clip(CobreShapes.sm)
             .background(container)
-            .border(1.dp, content.copy(alpha = 0.35f), RoundedCornerShape(50))
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -501,33 +501,24 @@ fun StatusChip(
     }
 }
 
-/** Chip de filtro/selección (no de estado): esquinas `rounded-xl` de la web, no píldora. Usado en Dashboard e Insumos. */
+/**
+ * Chip de filtro/selección (no de estado): radio `md` de DESIGN.md. Seleccionado va en
+ * negro (Ink), no en cobre, para no competir con la acción principal de la pantalla.
+ */
 @Composable
 fun SelectableChip(label: String, seleccionado: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val isDark = cobreIsDark()
-    val fondo = when {
-        seleccionado -> Brand500
-        isDark -> DarkSurface2
-        else -> Color.White
-    }
-    val texto = when {
-        seleccionado -> Color.White
-        isDark -> DarkOnSurface
-        else -> TextSecondaryLight
-    }
-    val borde = when {
-        seleccionado -> Color.Transparent
-        isDark -> DarkOutline
-        else -> Brand200
-    }
+    val colors = CobreTheme.colors
+    val fondo = if (seleccionado) colors.primaryFill else colors.surface
+    val texto = if (seleccionado) colors.onPrimaryFill else colors.textSecondary
+    val borde = if (seleccionado) Color.Transparent else colors.hairline
     Row(
         modifier = Modifier
             .pressableScale(interaction)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(CobreShapes.md)
             .background(fondo)
-            .border(1.dp, borde, RoundedCornerShape(12.dp))
-            .clickable(interactionSource = interaction, indication = null) { onClick() }
+            .border(1.dp, borde, CobreShapes.md)
+            .selectable(selected = seleccionado, interactionSource = interaction, indication = null, role = Role.Tab) { onClick() }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
