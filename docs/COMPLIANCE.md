@@ -1,79 +1,52 @@
-# Cumplimiento y estándares — Lavandería El Cobre
+# Cumplimiento y estándares — Lavandería El Cobre (CobreWash App)
 
-Mapeo del proyecto a estándares internacionales de **calidad** y **seguridad**.
+Mapeo del proyecto móvil a estándares internacionales de **calidad** y **seguridad**.
 
-> **Aviso honesto:** este documento es un **mapeo y hoja de ruta**, no un certificado.
-> El cumplimiento formal (ISO/IEC 27001, certificación) es un *proceso* auditado, no un
-> resultado de programar. Aquí se documenta qué prácticas ya se adoptaron y qué queda para la
-> fase de conexión a Firebase, de modo que el código quede **audit-ready**.
+> **Aviso honesto:** este documento es un mapeo técnico de controles implementados, no un certificado formal.
+> Una certificación (p. ej. ISO/IEC 27001) requiere auditoría externa continua.
 
-**Fase actual:** prototipo no funcional (mock en memoria, sin backend/red/auth/PII real).
-**Siguiente fase:** Firebase (Auth + base de datos compartida con la página web).
+**Estado actual (Android):** integrado en producción con **Firebase Authentication** y **Firebase Data Connect (PostgreSQL)** del proyecto `lavanderia-el-cobre-16fd5`, compartiendo esquema, reglas de rol y auditoría con `CobreWash-web`. El objetivo iOS permanece en modo stub.
 
 ---
 
 ## 1. ISO/IEC 25010 — Calidad del producto de software
 
-| Característica | Estado actual | Notas / plan |
+| Característica | Estado actual | Controles implementados |
 |---|---|---|
-| **Adecuación funcional** | ✅ Flujo completo demostrable | Login → Dashboard → Detalle con reglas de negocio reales |
-| **Eficiencia de desempeño** | ✅ Adecuada | Compose + estado inmutable; listas con `LazyColumn` |
-| **Compatibilidad** | ✅ KMP Android/iOS | Lógica compartida en `commonMain` |
-| **Usabilidad** | ✅ Alta | Alto contraste, color semántico, targets grandes, modo claro/oscuro, accesibilidad básica |
-| **Fiabilidad** | 🟡 En progreso | Dominio puro + **tests unitarios** (`PedidoTest`); falta cobertura de UI/VM |
-| **Seguridad** | 🟡 N/A hoy | Sin superficie real; ver OWASP MASVS §2 y fase Firebase |
-| **Mantenibilidad** | ✅ Buena | MVVM, dominio inmutable, tema centralizado, análisis estático (detekt) |
-| **Portabilidad** | ✅ Buena | Sin dependencias específicas de plataforma en la lógica |
+| **Adecuación funcional** | ✅ Implementada | Flujos reales de login, seguimiento por etapas, QR, incidencias, conteos de inventario, avisos y bitácora de vehículos |
+| **Eficiencia de desempeño** | ✅ Adecuada | Compose Multiplatform con estado inmutable, paginación remota de 50 registros y caché local de lectura |
+| **Compatibilidad** | ✅ Android 8.0+ | `minSdk = 26` (supera Android 9 / API 28), `compileSdk = 36`, `targetSdk = 36` |
+| **Usabilidad** | ✅ Alta | Layout adaptativo móvil/tablet (10"+), targets `>= 52 dp`, alto contraste y manejo de errores legible |
+| **Fiabilidad** | ✅ Verificada | Cola offline atómica (`.tmp` → `renameTo`), idempotencia por UUID en servidor, `WorkManager` y 170 pruebas unitarias |
+| **Seguridad** | ✅ Aplicada | Firebase Auth, `@auth`/`@check` en Data Connect, `FLAG_SECURE`, `allowBackup=false`, `usesCleartextTraffic=false`, R8 en release |
+| **Mantenibilidad** | ✅ Alta | Arquitectura modular (`:androidApp`, `:shared`), MVVM, KDoc y `detekt` con 0 alertas como *quality gate* |
+| **Portabilidad** | 🟡 Android activo | Lógica compartida en `commonMain`; adaptadores iOS en stub pendientes de SDK Firebase nativo |
 
 ## 2. OWASP MASVS v2 — Seguridad de app móvil
 
-El estándar correcto para una app móvil (no el OWASP Top 10, que es web). La mayoría aplica
-en la **fase Firebase**.
-
-| Grupo MASVS | Estado (prototipo) | Acción en fase Firebase |
+| Grupo MASVS | Estado actual | Implementación verificada |
 |---|---|---|
-| **MASVS-STORAGE** (almacenamiento) | N/A — nada persiste | No guardar datos sensibles; usar almacenamiento cifrado para tokens |
-| **MASVS-CRYPTO** | N/A | Delegar en TLS/Firebase; no criptografía casera |
-| **MASVS-AUTH** | ❌ Login mock (entra cualquiera) | **Firebase Auth**; roles/claims; sesión y cierre seguros |
-| **MASVS-NETWORK** | N/A — sin red | Solo TLS; considerar *certificate pinning* |
-| **MASVS-PLATFORM** | 🟡 `allowBackup=false` | Revisar exports, deep links, `WebView`, permisos mínimos |
-| **MASVS-CODE** | ✅ Deps fijadas; sin secretos | Validación de entradas; ofuscación (R8) en release |
-| **MASVS-RESILIENCE** | N/A | Según sensibilidad: anti-tamper/root detection si aplica |
+| **MASVS-STORAGE** | ✅ Aplicado | No persiste contraseñas; `allowBackup="false"`; caché de lectura (`CacheLectura`) y evidencias temporales se limpian al cerrar sesión |
+| **MASVS-CRYPTO** | ✅ Aplicado | Sin criptografía casera; sesiones, firmas JWT y transporte delegados a Firebase Auth y TLS |
+| **MASVS-AUTH** | ✅ Aplicado | Firebase Auth real (`signInWithEmailAndPassword`), verificación de correo, bloqueo progresivo tras 5 fallos, y revalidación de perfil (`GetMiPerfil`, `VigilanciaCuenta`) |
+| **MASVS-NETWORK** | ✅ Aplicado | `usesCleartextTraffic="false"`; todas las llamadas a Data Connect y evidencias usan HTTPS con token `Bearer` |
+| **MASVS-PLATFORM** | ✅ Aplicado | `FLAG_SECURE` en pantallas protegidas (`PantallaProtegida.android.kt`); permisos acotados a cámara, red y notificaciones |
+| **MASVS-CODE** | ✅ Aplicado | `validateFirebaseConfiguration` bloquea builds sin `google-services.json` real; R8 activado en release; dependencias fijadas en `libs.versions.toml` |
+| **MASVS-RESILIENCE** | 🟡 Básico | Ofuscación R8 en release; idempotencia y validación de reloj monotónico para operaciones offline |
 
-## 3. IEEE (referencia de proceso)
+## 3. Reglas de seguridad en servidor (Firebase Data Connect / PostgreSQL)
 
-- **IEEE 730** (Aseguramiento de calidad): tests + análisis estático como controles.
-- **IEEE 1016** (Descripción de diseño): arquitectura documentada (MVVM, dominio inmutable).
-- **ISO/IEC/IEEE 12207** (Ciclo de vida): fases prototipo → integración → despliegue.
+La app móvil comparte exactamente el mismo conector PostgreSQL que `CobreWash-web`. Ninguna autorización crítica depende solo de la UI:
 
-## 4. Plan de reglas de seguridad de Firestore (CRÍTICO)
+- **Autenticación obligatoria:** operaciones operativas declaradas con `@auth(level: USER)`.
+- **Autorización por rol en BD:** cada consulta y mutación valida `usuario.activo == true` y `rol.nombre` mediante `@check` contra PostgreSQL (`operario`, `admin`, `recepcionista`, `repartidor`).
+- **Transiciones atómicas e idempotentes:** `CompletarEtapaComandaMovil`, `RegistrarConteoInventarioMovil`, `RegistrarSalidaFlotaMovil` y `RegistrarRetornoFlotaMovil` usan `@transaction`, `idOperacion` UUID único y validación de ventana temporal.
+- **Evidencias fotográficas:** `storage.rules` bloquea todo acceso directo del cliente; subida y descarga pasan por `/api/inspecciones/[id]/fotos/[fotoId]` con verificación de ID token y pertenencia de rol.
 
-Como la app **comparte base de datos con la web**, la seguridad *no puede* vivir en el cliente:
-debe hacerse cumplir del lado servidor con reglas.
+## 4. Documentación técnica relacionada
 
-Principios a aplicar:
-- **Autenticación obligatoria:** `request.auth != null` para toda lectura/escritura.
-- **Autorización por rol:** operario de planta solo modifica campos permitidos (p. ej. `etapaActual`,
-  agregar al `historial`); no puede borrar pedidos ni alterar datos de cliente.
-- **Validación de esquema en las reglas:** tipos y valores permitidos (etapas, prioridades) validados
-  server-side, no confiando en el cliente.
-- **Contrato de datos estable app↔web:** persistir *códigos* (`"LAVADO"`), separados del texto visible
-  en español, para que app y web coincidan.
-- **Transiciones válidas:** idealmente validar que el avance de etapa respete el orden y el bloqueo por
-  alerta también server-side (defensa en profundidad; la regla de UI no basta).
-- **Mínimo privilegio y auditoría:** reglas restrictivas por defecto; registrar cambios de estado.
-
-## 5. Checklist de la fase Firebase
-
-- [ ] Firebase Auth reemplaza el login mock
-- [ ] Reglas de Firestore (auth + rol + validación de esquema + transiciones)
-- [ ] Contrato de datos compartido con la web (códigos estables por enum)
-- [ ] Reemplazar `RelojMock` por hora confiable (servidor)
-- [ ] `google-services.json` fuera del repo, por entorno
-- [ ] R8/ofuscación en release; sin logs sensibles
-- [ ] Solo TLS; revisar permisos del manifiesto
-- [ ] Pipeline CI con detekt + tests como *quality gates*
-
----
-
-*Última actualización: fase prototipo. Revisar al iniciar la integración con Firebase.*
+- [Trabajo sin conexión y sincronización](sin-conexion.md)
+- [Conteos de inventario y QR](inventario.md)
+- [Comunicación interna y avisos](avisos.md)
+- [Control de vehículos y evidencias](vehiculos.md)
+- [Prácticas de seguridad](../SECURITY.md)

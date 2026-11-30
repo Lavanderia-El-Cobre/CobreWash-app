@@ -1,56 +1,37 @@
-# Seguridad — Lavandería El Cobre (app KMP)
+# Seguridad — Lavandería El Cobre (CobreWash App)
 
-Este documento define las prácticas de **secure coding**, la **gestión de secretos** y el
-**endurecimiento** de la app. Complementa el mapeo a estándares en
-[`docs/COMPLIANCE.md`](docs/COMPLIANCE.md).
+Este documento resume las prácticas de **secure coding**, **gestión de secretos** y **endurecimiento** aplicadas en la app Android/KMP. Complementa [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md).
 
-> **Estado actual:** prototipo **no funcional** con datos mock en memoria. Sin backend, sin
-> red, sin autenticación real y sin datos personales reales. La superficie de ataque es
-> mínima *hoy*; la mayoría de los controles se activan en la **fase Firebase** (ver COMPLIANCE).
+> **Estado actual:** app Android conectada a **Firebase Authentication**, **Firebase Data Connect (PostgreSQL)** y la API autenticada de evidencias de `https://www.lavanderiaelcobrespa.com`.
 
 ---
 
 ## 1. Gestión de secretos
 
-**Regla de oro: ningún secreto en el repositorio.** El `.gitignore` ya excluye:
+Ningún secreto o credencial productiva se almacena en el repositorio. `.gitignore` excluye:
 
 - `local.properties`, `keystore.properties`, `secrets.properties`
-- `google-services.json`, `GoogleService-Info.plist` (config Firebase, por entorno)
-- `*.keystore`, `*.jks`, `*.p12` (firma)
+- `androidApp/google-services.json`, `GoogleService-Info.plist`
+- `*.keystore`, `*.jks`, `*.p12`
 
-**Cómo aportar secretos sin commitearlos:**
-- **Local:** en `local.properties` / `keystore.properties` (ya ignorados). Leerlos en Gradle con
-  `Properties()` y exponerlos vía `BuildConfig`/`buildConfigField`.
-- **CI/CD:** como *secrets* del runner (variables de entorno), nunca en el YAML.
-- **Firma release:** keystore fuera del repo; sus credenciales en `keystore.properties`.
+La tarea Gradle `validateFirebaseConfiguration` (en `androidApp/build.gradle.kts`) detiene la compilación si `androidApp/google-services.json` no corresponde al proyecto `lavanderia-el-cobre-16fd5` (salvo en CI explícito con `-PallowDemoFirebase=true`).
 
-## 2. Convenciones de secure coding
+## 2. Autenticación y autorización
 
-- **Sin secretos hardcodeados** (API keys, contraseñas, tokens) en el código fuente.
-- **Sin logging de datos sensibles** (credenciales, PII, tokens). Evitar `println` en release.
-- **Validación en los límites:** validar/normalizar toda entrada de usuario y toda respuesta de
-  red *antes* de usarla. La autorización real va **del lado servidor** (reglas de Firestore), no
-  solo en la UI.
-- **Dominio inmutable:** `Pedido` es una `data class` sin estado mutable compartido → menos
-  errores de concurrencia y estado. Mantener las reglas de negocio como funciones puras.
-- **Principio de mínimo privilegio:** declarar solo los permisos necesarios (hoy: ninguno de red).
-- **Solo HTTPS/TLS** cuando se agregue red; nada de tráfico en claro.
-- **Higiene de dependencias:** versiones fijadas en `gradle/libs.versions.toml`; revisar
-  vulnerabilidades conocidas antes de subir versiones.
+- **Firebase Auth real:** no se almacenan contraseñas en texto plano ni en `SharedPreferences`.
+- **Control de intentos:** bloqueo progresivo local tras 5 intentos fallidos (`IntentosIngreso.kt`) y mensajes genéricos sin enumeración de cuentas.
+- **Revalidación de sesión:** `VigilanciaCuenta` consulta periódicamente `GetMiPerfil` (`SERVER_ONLY`) y cierra sesión inmediatamente si la cuenta fue desactivada o cambió de rol.
+- **Autorización en servidor:** todas las operaciones Data Connect validan `auth.uid`, `activo == true` y rol mediante `@check` en PostgreSQL. Las fotos de vehículos se envían con encabezado `Authorization: Bearer <ID Token>` hacia `/api/inspecciones/[id]/fotos/[fotoId]`.
 
-## 3. Endurecimiento aplicado
+## 3. Endurecimiento Android
 
-- `android:allowBackup="false"` en el manifiesto — evita respaldo automático de datos de la app.
-- Sin permiso de INTERNET declarado (no hay red todavía).
+- `android:allowBackup="false"` — impide respaldo automático de caché y cola local.
+- `android:usesCleartextTraffic="false"` — exige HTTPS/TLS en todo el tráfico de red.
+- `FLAG_SECURE` en vistas protegidas (`PantallaProtegida.android.kt`) — bloquea capturas/miniaturas de pantalla en tareas recientes.
+- `isMinifyEnabled = true` (R8) en builds `release`.
+- Limpieza de `SesionPersistente`, `CacheLectura` y archivos temporales de evidencia al cerrar sesión.
+- Persistencia atómica (`.tmp` → `renameTo`) e idempotencia por UUID (`OperacionMovil`) para evitar pérdida o duplicación de registros sin conexión.
 
-## 4. Pendiente para la fase Firebase (resumen)
+## 4. Reporte de vulnerabilidades
 
-- **Firebase Auth** en lugar del login mock (hoy entra cualquier par no vacío).
-- **Reglas de seguridad de Firestore** — crítico, porque se comparte BD con la web (ver COMPLIANCE §4).
-- Almacenamiento seguro de tokens/credenciales, TLS, validación de entradas contra el esquema
-  compartido, y reemplazo de `RelojMock` por hora del servidor/dispositivo confiable.
-
-## 5. Reporte de vulnerabilidades
-
-Reportar cualquier hallazgo de seguridad de forma privada al responsable del proyecto
-(no abrir issues públicos con detalles explotables). Definir un contacto antes del despliegue.
+Reportar cualquier hallazgo de seguridad de forma privada al equipo responsable (**CobreTech**) sin abrir issues públicos con detalles explotables.
