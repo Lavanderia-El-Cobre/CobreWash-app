@@ -52,6 +52,7 @@ replay_pid*
 # Paquetes generados y binarios temporales
 *.apk
 *.aab
+androidApp/release/
 
 # Documentos temporales, reportes y scripts de prueba locales
 /*.pdf
