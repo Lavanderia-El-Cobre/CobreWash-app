@@ -34,6 +34,7 @@ import com.elcobre.lavanderiaelcobre.ui.components.CobreIcons
 import com.elcobre.lavanderiaelcobre.ui.components.ContentCard
 import com.elcobre.lavanderiaelcobre.ui.components.GlassIconButton
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitleScreen
+import com.elcobre.lavanderiaelcobre.ui.components.ListaTarjetasHueso
 import com.elcobre.lavanderiaelcobre.ui.components.readableWidth
 import com.elcobre.lavanderiaelcobre.ui.theme.CobreShapes
 import com.elcobre.lavanderiaelcobre.ui.theme.CobreTheme
@@ -79,8 +80,14 @@ fun AvisosScreen(
     ) {
         item(key = "estado") { EstadoAvisos(cargando = cargando, error = error, modifier = Modifier.readableWidth()) }
         if (avisos.isEmpty()) {
-            item(key = "vacio") {
-                EstadoVacioAvisos(cargando = cargando, error = error, onActualizar = onActualizar, modifier = Modifier.readableWidth())
+            if (cargando) {
+                item(key = "cargando") {
+                    ListaTarjetasHueso(cantidad = 3, etiqueta = "Cargando avisos…", modifier = Modifier.readableWidth())
+                }
+            } else {
+                item(key = "vacio") {
+                    EstadoVacioAvisos(cargando = false, error = error, onActualizar = onActualizar, modifier = Modifier.readableWidth())
+                }
             }
         } else {
             items(avisos, key = { it.id }) { aviso -> AvisoCard(aviso, Modifier.readableWidth()) }

@@ -45,11 +45,13 @@ import com.elcobre.lavanderiaelcobre.ui.components.GlassSearchField
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSheet
 import com.elcobre.lavanderiaelcobre.ui.components.KpiTile
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitleScreen
+import com.elcobre.lavanderiaelcobre.ui.components.ListaTarjetasHueso
 import com.elcobre.lavanderiaelcobre.ui.components.ProtegerCapturas
 import com.elcobre.lavanderiaelcobre.ui.components.readableWidth
 import com.elcobre.lavanderiaelcobre.ui.components.rememberShellContentPadding
 import com.elcobre.lavanderiaelcobre.ui.components.tonoEstadoComanda
 import com.elcobre.lavanderiaelcobre.ui.gestion.ComandasViewModel
+import com.elcobre.lavanderiaelcobre.ui.gestion.ahoraMs
 import com.elcobre.lavanderiaelcobre.ui.theme.CobreShapes
 import com.elcobre.lavanderiaelcobre.ui.theme.CobreTheme
 
@@ -59,29 +61,29 @@ import com.elcobre.lavanderiaelcobre.ui.theme.CobreTheme
  * Activa [ProtegerCapturas] por contener datos personales y de facturación de clientes.
  */
 @Composable
-fun ComandasScreen(vm: ComandasViewModel, applySystemBarsInsets: Boolean = true) {
+fun ComandasScreen(vm: ComandasViewModel, ahoraMs: Long = ahoraMs(), applySystemBarsInsets: Boolean = true) {
     ProtegerCapturas()
     val window = CobreTheme.window
     val detalle = vm.detalle
     if (window.useListDetail) {
         Row(modifier = Modifier.fillMaxSize()) {
-            Box(modifier = Modifier.weight(0.46f).fillMaxHeight()) { ListaComandas(vm, applySystemBarsInsets) }
-            PanelDetalle(vm = vm, modifier = Modifier.weight(0.54f).fillMaxHeight())
+            Box(modifier = Modifier.weight(0.46f).fillMaxHeight()) { ListaComandas(vm, ahoraMs, applySystemBarsInsets) }
+            PanelDetalle(vm = vm, ahoraMs = ahoraMs, modifier = Modifier.weight(0.54f).fillMaxHeight())
         }
     } else {
-        ListaComandas(vm, applySystemBarsInsets)
+        ListaComandas(vm, ahoraMs, applySystemBarsInsets)
         // Con el formulario abierto, la hoja de detalle espera debajo en vez de apilarse.
         if (detalle != null && vm.formulario == null) {
             GlassSheet(onDismiss = vm::cerrarDetalle, title = detalle.numero, subtitle = detalle.cliente.nombre) {
-                ComandaDetalleContenido(comanda = detalle, vm = vm)
+                ComandaDetalleContenido(comanda = detalle, vm = vm, ahoraMs = ahoraMs)
             }
         }
     }
-    vm.formulario?.let { ComandaFormularioSheet(vm = vm, formulario = it) }
+    vm.formulario?.let { ComandaFormularioSheet(vm = vm, formulario = it, ahoraMs = ahoraMs) }
 }
 
 @Composable
-private fun ListaComandas(vm: ComandasViewModel, applySystemBarsInsets: Boolean) {
+private fun ListaComandas(vm: ComandasViewModel, ahoraMs: Long, applySystemBarsInsets: Boolean) {
     LargeTitleScreen(
         title = "Comandas",
         subtitle = "${vm.total} órdenes · ${vm.comandas.size} en pantalla",
@@ -113,6 +115,15 @@ private fun ListaComandas(vm: ComandasViewModel, applySystemBarsInsets: Boolean)
                 EstadoCarga(cargando = vm.cargando, error = vm.error)
             }
         }
+        if (vm.comandas.isEmpty() && vm.cargando) {
+            item(key = "cargando") {
+                ListaTarjetasHueso(
+                    conProgreso = true,
+                    etiqueta = "Cargando comandas…",
+                    modifier = Modifier.readableWidth(),
+                )
+            }
+        }
         if (vm.comandas.isEmpty() && !vm.cargando) {
             item(key = "vacio") {
                 EstadoVacio(
@@ -131,6 +142,7 @@ private fun ListaComandas(vm: ComandasViewModel, applySystemBarsInsets: Boolean)
         items(vm.comandas, key = { it.id }) { comanda ->
             ComandaCard(
                 comanda = comanda,
+                ahoraMs = ahoraMs,
                 seleccionada = vm.detalle?.id == comanda.id,
                 onClick = { vm.abrirDetalle(comanda.id) },
                 modifier = Modifier.readableWidth(),
@@ -167,9 +179,15 @@ private fun FiltroEstados(vm: ComandasViewModel, modifier: Modifier = Modifier) 
     }
 }
 
-/** Tarjeta resumen de una comanda con estado, totales y avance de etapas cuando aplica. */
+/** Tarjeta resumen de una comanda con estado, totales, entrega estimada y avance de etapas. */
 @Composable
-internal fun ComandaCard(comanda: ComandaGestion, seleccionada: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ComandaCard(
+    comanda: ComandaGestion,
+    seleccionada: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    ahoraMs: Long = ahoraMs(),
+) {
     val colors = CobreTheme.colors
     ContentCard(
         modifier = modifier.semantics(mergeDescendants = true) {
@@ -201,6 +219,14 @@ internal fun ComandaCard(comanda: ComandaGestion, seleccionada: Boolean, onClick
             Dato("Prendas", comanda.prendas.toString())
             Dato("Total", clp(comanda.valorTotal))
             Dato("Recepción", comanda.fechaRecepcion)
+        }
+        if (comanda.fechaEntregaEstimadaMs != null) {
+            Spacer(Modifier.height(8.dp))
+            ChipEntregaEstimada(
+                entregaMs = comanda.fechaEntregaEstimadaMs,
+                ahoraMs = ahoraMs,
+                activa = comanda.estado.esActiva,
+            )
         }
         if (comanda.estado != EstadoComanda.ANULADA && comanda.etapas.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
@@ -244,7 +270,7 @@ internal fun ProgresoEtapas(comanda: ComandaGestion) {
 
 /** Detalle al costado de la lista en tablet horizontal. */
 @Composable
-private fun PanelDetalle(vm: ComandasViewModel, modifier: Modifier = Modifier) {
+private fun PanelDetalle(vm: ComandasViewModel, ahoraMs: Long, modifier: Modifier = Modifier) {
     val window = CobreTheme.window
     val detalle = vm.detalle
     val padding = rememberShellContentPadding(PaddingValues(end = window.gutter, top = 16.dp, bottom = 24.dp))
@@ -274,7 +300,7 @@ private fun PanelDetalle(vm: ComandasViewModel, modifier: Modifier = Modifier) {
                             size = 40.dp,
                         )
                     }
-                    ComandaDetalleContenido(comanda = detalle, vm = vm)
+                    ComandaDetalleContenido(comanda = detalle, vm = vm, ahoraMs = ahoraMs)
                 }
             }
         }

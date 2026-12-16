@@ -42,6 +42,7 @@ import com.elcobre.lavanderiaelcobre.ui.components.GlassIconButton
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSearchField
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSheet
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitleScreen
+import com.elcobre.lavanderiaelcobre.ui.components.ListaTarjetasHueso
 import com.elcobre.lavanderiaelcobre.ui.components.SelectorConBusqueda
 import com.elcobre.lavanderiaelcobre.ui.components.Tono
 import com.elcobre.lavanderiaelcobre.ui.components.readableWidth
@@ -88,6 +89,11 @@ fun ProduccionScreen(
             Column(modifier = Modifier.readableWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AvisoExito(vm.mensaje, onCerrar = vm::limpiarMensajes)
                 EstadoCarga(vm.cargando, vm.error)
+            }
+        }
+        if (vm.comandas.isEmpty() && vm.cargando) {
+            item(key = "cargando") {
+                ListaTarjetasHueso(conProgreso = true, etiqueta = "Cargando producción…", modifier = Modifier.readableWidth())
             }
         }
         if (vm.comandas.isEmpty() && !vm.cargando) {

@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,9 +60,10 @@ import com.elcobre.lavanderiaelcobre.ui.theme.CobreTheme
  * confirmación explícita para entregar o anular.
  */
 @Composable
-internal fun ComandaDetalleContenido(comanda: ComandaGestion, vm: ComandasViewModel) {
+internal fun ComandaDetalleContenido(comanda: ComandaGestion, vm: ComandasViewModel, ahoraMs: Long) {
     var anulando by remember(comanda.id) { mutableStateOf(false) }
     var entregando by remember(comanda.id) { mutableStateOf(false) }
+    var planificando by remember(comanda.id) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             ChipTono(comanda.estado.etiqueta, tonoEstadoComanda(comanda.estado))
@@ -71,7 +74,13 @@ internal fun ComandaDetalleContenido(comanda: ComandaGestion, vm: ComandasViewMo
                 color = CobreTheme.colors.textSecondary,
             )
         }
-        AccionesComanda(comanda, vm, onAnular = { anulando = true }, onEntregar = { entregando = true })
+        AccionesComanda(
+            comanda = comanda,
+            vm = vm,
+            onAnular = { anulando = true },
+            onEntregar = { entregando = true },
+            onPlanificar = { planificando = true },
+        )
         vm.error?.let {
             Text(
                 it,
@@ -81,26 +90,10 @@ internal fun ComandaDetalleContenido(comanda: ComandaGestion, vm: ComandasViewMo
             )
         }
         if (comanda.estado != EstadoComanda.ANULADA) QrSeguimiento(comanda)
-        Bloque("Cliente") {
-            FilaDato("Nombre", comanda.cliente.nombre)
-            FilaDato("Tipo", comanda.cliente.tipo.etiqueta)
-            FilaDato("RUT", comanda.cliente.rut)
-            FilaDato("Teléfono", comanda.cliente.telefono)
-            FilaDato("Correo", comanda.cliente.email)
-            FilaDato("Dirección", comanda.cliente.direccion)
-            FilaDato("Empresa", comanda.empresa)
-            FilaDato("Proyecto", comanda.proyecto)
-        }
-        Bloque("Fechas") {
-            FilaDato("Recepción", comanda.fechaRecepcion)
-            FilaDato("Entrega estimada", comanda.fechaEntregaEstimada)
-            FilaDato("Entregada", comanda.fechaEntregaReal)
-        }
-        Bloque("Prendas") { LineasDetalle(comanda) }
-        comanda.observaciones?.takeIf { it.isNotBlank() }?.let { Bloque("Observaciones") { Texto(it) } }
-        comanda.motivoAnulacion?.takeIf { it.isNotBlank() }?.let { Bloque("Motivo de anulación") { Texto(it) } }
-        if (comanda.etapas.isNotEmpty()) Bloque("Producción") { comanda.etapas.forEach { EtapaFila(it) } }
-        if (comanda.historial.isNotEmpty()) Bloque("Historial") { comanda.historial.forEach { EventoFila(it) } }
+        BloquesInfoComanda(comanda = comanda, ahoraMs = ahoraMs)
+    }
+    if (planificando) {
+        EntregaEstimadaSheet(comanda = comanda, vm = vm, ahoraMs = ahoraMs, onCerrar = { planificando = false })
     }
     if (anulando) {
         AnularComandaSheet(comanda = comanda, vm = vm, onCerrar = { anulando = false })
@@ -119,19 +112,61 @@ internal fun ComandaDetalleContenido(comanda: ComandaGestion, vm: ComandasViewMo
     }
 }
 
-/** Barra de acciones contextuales de la comanda habilitadas según sus banderas de estado. */
 @Composable
-private fun AccionesComanda(comanda: ComandaGestion, vm: ComandasViewModel, onAnular: () -> Unit, onEntregar: () -> Unit) {
-    val hayAcciones = comanda.puedeEditar || comanda.puedeEntregar || comanda.puedeAnular || comanda.necesitaFlujo
+private fun BloquesInfoComanda(comanda: ComandaGestion, ahoraMs: Long) {
+    Bloque("Cliente") {
+        FilaDato("Nombre", comanda.cliente.nombre)
+        FilaDato("Tipo", comanda.cliente.tipo.etiqueta)
+        FilaDato("RUT", comanda.cliente.rut)
+        FilaDato("Teléfono", comanda.cliente.telefono)
+        FilaDato("Correo", comanda.cliente.email)
+        FilaDato("Dirección", comanda.cliente.direccion)
+        FilaDato("Empresa", comanda.empresa)
+        FilaDato("Proyecto", comanda.proyecto)
+    }
+    Bloque("Fechas") {
+        FilaDato("Recepción", comanda.fechaRecepcion)
+        FilaDato("Entrega estimada", comanda.fechaEntregaEstimada)
+        if (comanda.fechaEntregaEstimadaMs != null) {
+            ChipEntregaEstimada(
+                entregaMs = comanda.fechaEntregaEstimadaMs,
+                ahoraMs = ahoraMs,
+                activa = comanda.estado.esActiva,
+            )
+        }
+        FilaDato("Entregada", comanda.fechaEntregaReal)
+    }
+    Bloque("Prendas") { LineasDetalle(comanda) }
+    comanda.observaciones?.takeIf { it.isNotBlank() }?.let { Bloque("Observaciones") { Texto(it) } }
+    comanda.motivoAnulacion?.takeIf { it.isNotBlank() }?.let { Bloque("Motivo de anulación") { Texto(it) } }
+    if (comanda.etapas.isNotEmpty()) Bloque("Producción") { comanda.etapas.forEach { EtapaFila(it) } }
+    if (comanda.historial.isNotEmpty()) Bloque("Historial") { comanda.historial.forEach { EventoFila(it) } }
+}
+
+/** Barra de acciones contextuales de la comanda habilitadas según sus banderas de estado. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AccionesComanda(
+    comanda: ComandaGestion,
+    vm: ComandasViewModel,
+    onAnular: () -> Unit,
+    onEntregar: () -> Unit,
+    onPlanificar: () -> Unit,
+) {
+    val hayAcciones = comanda.puedeEditar || comanda.puedeEntregar || comanda.puedeFijarEntrega ||
+        comanda.puedeAnular || comanda.necesitaFlujo
     if (!hayAcciones) return
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         if (comanda.puedeEntregar) {
             CobreButton(
                 text = "Entregar",
                 onClick = onEntregar,
                 icon = CobreIcons.DoneAll,
                 loading = vm.guardando,
-                modifier = Modifier.weight(1f),
             )
         }
         if (comanda.necesitaFlujo) {
@@ -141,7 +176,6 @@ private fun AccionesComanda(comanda: ComandaGestion, vm: ComandasViewModel, onAn
                 icon = CobreIcons.Timeline,
                 variant = ButtonVariant.Tonal,
                 enabled = !vm.guardando,
-                modifier = Modifier.weight(1f),
             )
         }
         if (comanda.puedeEditar) {
@@ -151,7 +185,15 @@ private fun AccionesComanda(comanda: ComandaGestion, vm: ComandasViewModel, onAn
                 icon = CobreIcons.Edit,
                 variant = ButtonVariant.Tonal,
                 enabled = !vm.guardando,
-                modifier = Modifier.weight(1f),
+            )
+        }
+        if (comanda.puedeFijarEntrega) {
+            CobreButton(
+                text = "Entrega",
+                onClick = onPlanificar,
+                icon = CobreIcons.Event,
+                variant = ButtonVariant.Tonal,
+                enabled = !vm.guardando,
             )
         }
         if (comanda.puedeAnular) {
@@ -161,7 +203,6 @@ private fun AccionesComanda(comanda: ComandaGestion, vm: ComandasViewModel, onAn
                 icon = CobreIcons.Block,
                 variant = ButtonVariant.Danger,
                 enabled = !vm.guardando,
-                modifier = Modifier.weight(1f),
             )
         }
     }

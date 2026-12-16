@@ -23,6 +23,7 @@ import com.elcobre.lavanderiaelcobre.ui.components.EstadoVacio
 import com.elcobre.lavanderiaelcobre.ui.components.GlassIconButton
 import com.elcobre.lavanderiaelcobre.ui.components.KpiTile
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitleScreen
+import com.elcobre.lavanderiaelcobre.ui.components.PanelHueso
 import com.elcobre.lavanderiaelcobre.ui.components.Tono
 import com.elcobre.lavanderiaelcobre.ui.components.TituloGrupo
 import com.elcobre.lavanderiaelcobre.ui.components.readableWidth
@@ -60,6 +61,10 @@ fun InicioAdminScreen(
         },
     ) {
         item(key = "estado") { EstadoCarga(vm.cargando, vm.error, Modifier.readableWidth()) }
+        if (resumen == null && vm.cargando) {
+            item(key = "cargando") { PanelHueso(etiqueta = "Cargando panel…", modifier = Modifier.readableWidth()) }
+            return@LargeTitleScreen
+        }
         item(key = "kpis") {
             FlowRow(
                 modifier = Modifier.readableWidth(),

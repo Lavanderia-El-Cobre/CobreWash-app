@@ -43,6 +43,7 @@ import com.elcobre.lavanderiaelcobre.ui.components.GlassSegmentedControl
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSheet
 import com.elcobre.lavanderiaelcobre.ui.components.Iniciales
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitleScreen
+import com.elcobre.lavanderiaelcobre.ui.components.ListaTarjetasHueso
 import com.elcobre.lavanderiaelcobre.ui.components.ProtegerCapturas
 import com.elcobre.lavanderiaelcobre.ui.components.SelectorConBusqueda
 import com.elcobre.lavanderiaelcobre.ui.components.Tono
@@ -111,6 +112,9 @@ fun UsuariosScreen(vm: UsuariosViewModel, applySystemBarsInsets: Boolean = true)
                 AvisoExito(vm.mensaje, onCerrar = vm::limpiarMensajes)
                 EstadoCarga(vm.cargando, vm.error)
             }
+        }
+        if (vm.filtrados.isEmpty() && vm.cargando) {
+            item(key = "cargando") { ListaTarjetasHueso(etiqueta = "Cargando usuarios…", modifier = Modifier.readableWidth()) }
         }
         if (vm.filtrados.isEmpty() && !vm.cargando) {
             item(key = "vacio") { EstadoVacio(CobreIcons.Group, "No hay cuentas que coincidan.", modifier = Modifier.readableWidth()) }

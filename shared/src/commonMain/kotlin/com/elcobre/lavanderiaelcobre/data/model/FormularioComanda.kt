@@ -86,6 +86,8 @@ data class FormularioComanda(
     val pesoKg: String = "",
     /** Precio por kg tal como se escribe; solo se usa en la modalidad KILO. */
     val precioKg: String = "",
+    /** Compromiso de entrega opcional (Unix ms); `null` = sin estimación. */
+    val fechaEntregaEstimadaMs: Long? = null,
     /** Cliente nuevo: además de la ficha, crear su cuenta en la plataforma web. */
     val registrarCuenta: Boolean = false,
     /** Confirmación de que se informó al cliente sobre su cuenta, términos y privacidad. */
@@ -205,7 +207,21 @@ fun formularioDesde(comanda: ComandaGestion): FormularioComanda = FormularioComa
     modalidad = comanda.modalidad,
     pesoKg = comanda.lineas.sumOf { it.pesoKg ?: 0.0 }.takeIf { it > 0 }?.let(Cobro::formatearPeso).orEmpty(),
     precioKg = Cobro.formatearPrecio(comanda.precioKg),
+    fechaEntregaEstimadaMs = comanda.fechaEntregaEstimadaMs,
 )
+
+/**
+ * Indica si el catálogo en memoria ya contiene el servicio y todas las prendas que usa la
+ * comanda (NFR02). Si falta alguno, el guardado relee el catálogo del servidor antes de
+ * crearlo para proteger los nombres únicos; en caso contrario se ahorra esa consulta.
+ */
+fun catalogoCubre(catalogo: CatalogosComanda, servicio: String, prendas: List<String>): Boolean {
+    if (catalogo.servicios.isEmpty() && catalogo.prendas.isEmpty()) return false
+    val servicios = catalogo.servicios.mapTo(HashSet()) { Validaciones.normalizarCatalogo(it.nombre) }
+    val tiposPrenda = catalogo.prendas.mapTo(HashSet()) { Validaciones.normalizarCatalogo(it.nombre) }
+    val claveServicio = Validaciones.normalizarCatalogo(servicio.trim().ifEmpty { "Lavado" })
+    return claveServicio in servicios && prendas.all { Validaciones.normalizarCatalogo(it) in tiposPrenda }
+}
 
 /** Valida los datos de una ficha de cliente (crear o editar desde Clientes). */
 fun validarFichaCliente(input: NuevoClienteInput): String? = when {

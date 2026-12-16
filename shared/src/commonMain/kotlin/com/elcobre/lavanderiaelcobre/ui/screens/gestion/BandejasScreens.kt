@@ -27,6 +27,7 @@ import com.elcobre.lavanderiaelcobre.ui.components.EstadoCarga
 import com.elcobre.lavanderiaelcobre.ui.components.EstadoVacio
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSegmentedControl
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitleScreen
+import com.elcobre.lavanderiaelcobre.ui.components.ListaTarjetasHueso
 import com.elcobre.lavanderiaelcobre.ui.components.Tono
 import com.elcobre.lavanderiaelcobre.ui.components.readableWidth
 import com.elcobre.lavanderiaelcobre.ui.gestion.CotizacionesViewModel
@@ -74,6 +75,9 @@ fun IncidenciasScreen(vm: IncidenciasViewModel, applySystemBarsInsets: Boolean =
                 AvisoExito(vm.mensaje, onCerrar = vm::limpiarMensajes)
                 EstadoCarga(vm.cargando, vm.error)
             }
+        }
+        if (vm.filtradas.isEmpty() && vm.cargando) {
+            item(key = "cargando") { ListaTarjetasHueso(etiqueta = "Cargando incidencias…", modifier = Modifier.readableWidth()) }
         }
         if (vm.filtradas.isEmpty() && !vm.cargando) {
             item(key = "vacio") {
@@ -144,6 +148,9 @@ fun CotizacionesScreen(vm: CotizacionesViewModel, applySystemBarsInsets: Boolean
                 AvisoExito(vm.mensaje, onCerrar = vm::limpiarMensajes)
                 EstadoCarga(vm.cargando, vm.error)
             }
+        }
+        if (vm.solicitudes.isEmpty() && vm.cargando) {
+            item(key = "cargando") { ListaTarjetasHueso(etiqueta = "Cargando cotizaciones…", modifier = Modifier.readableWidth()) }
         }
         if (vm.solicitudes.isEmpty() && !vm.cargando) {
             item(key = "vacio") {

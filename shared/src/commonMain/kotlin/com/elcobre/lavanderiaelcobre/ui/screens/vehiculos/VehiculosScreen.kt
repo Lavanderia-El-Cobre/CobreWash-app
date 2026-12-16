@@ -41,7 +41,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -100,6 +99,7 @@ import com.elcobre.lavanderiaelcobre.ui.components.GlassCard
 import com.elcobre.lavanderiaelcobre.ui.components.GlassIconButton
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSearchField
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitle
+import com.elcobre.lavanderiaelcobre.ui.components.ListaTarjetasHueso
 import com.elcobre.lavanderiaelcobre.ui.components.MiniaturaFotoChequeo
 import com.elcobre.lavanderiaelcobre.ui.components.RecordatorioPrivacidadFotos
 import com.elcobre.lavanderiaelcobre.ui.components.SelectableChip
@@ -622,6 +622,10 @@ private fun EstadoVacioFlota(
 ) {
     val colors = CobreTheme.colors
     val hayFiltrosActivos = busqueda.isNotBlank() || filtroActual != FiltroFlota.TODOS
+    if (cargando) {
+        ListaTarjetasHueso(cantidad = 3, etiqueta = "Sincronizando flota de vehículos…")
+        return
+    }
     ContentCard {
         Column(
             modifier = Modifier
@@ -631,32 +635,22 @@ private fun EstadoVacioFlota(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (cargando) {
-                CircularProgressIndicator(color = colors.accent)
-                Text(
-                    "Sincronizando flota de vehículos…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                    textAlign = TextAlign.Center,
-                )
-            } else {
-                Icon(CobreIcons.LocalShipping, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(32.dp))
-                Text(
-                    text = if (hayFiltrosActivos) {
-                        "No hay vehículos que coincidan con el filtro seleccionado."
-                    } else {
-                        "No hay vehículos registrados en la flota."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                    textAlign = TextAlign.Center,
-                )
-                CobreButton(
-                    text = if (hayFiltrosActivos) "Limpiar filtros" else "Actualizar flota",
-                    onClick = if (hayFiltrosActivos) onLimpiarFiltros else onRefrescar,
-                    variant = ButtonVariant.Primary,
-                )
-            }
+            Icon(CobreIcons.LocalShipping, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(32.dp))
+            Text(
+                text = if (hayFiltrosActivos) {
+                    "No hay vehículos que coincidan con el filtro seleccionado."
+                } else {
+                    "No hay vehículos registrados en la flota."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+            )
+            CobreButton(
+                text = if (hayFiltrosActivos) "Limpiar filtros" else "Actualizar flota",
+                onClick = if (hayFiltrosActivos) onLimpiarFiltros else onRefrescar,
+                variant = ButtonVariant.Primary,
+            )
         }
     }
 }

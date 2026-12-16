@@ -46,6 +46,7 @@ import com.elcobre.lavanderiaelcobre.ui.components.GlassIconButton
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSheet
 import com.elcobre.lavanderiaelcobre.ui.components.KpiTile
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitleScreen
+import com.elcobre.lavanderiaelcobre.ui.components.ListaTarjetasHueso
 import com.elcobre.lavanderiaelcobre.ui.components.RecordatorioPrivacidadFotos
 import com.elcobre.lavanderiaelcobre.ui.components.TituloGrupo
 import com.elcobre.lavanderiaelcobre.ui.components.Tono
@@ -223,6 +224,11 @@ private fun LazyListScope.seccionProgramadas(
 
 private fun LazyListScope.listaVehiculos(vm: RepartoViewModel, salidaSinEnviar: Boolean, onSalida: (VehiculoReparto) -> Unit) {
     item(key = "t-vehiculos") { TituloGrupo("Vehículos", Modifier.readableWidth()) }
+    if (vm.panel.vehiculos.isEmpty() && vm.cargando) {
+        item(key = "cargando-vehiculos") {
+            ListaTarjetasHueso(cantidad = 3, etiqueta = "Cargando vehículos…", modifier = Modifier.readableWidth())
+        }
+    }
     if (vm.panel.vehiculos.isEmpty() && !vm.cargando) {
         item(key = "sin-vehiculos") {
             EstadoVacio(CobreIcons.LocalShipping, "No hay vehículos activos. Avisa a administración.", modifier = Modifier.readableWidth())
