@@ -9,6 +9,7 @@ import com.elcobre.lavanderiaelcobre.dataconnect.UnidadCobro
 import com.google.firebase.Timestamp
 import com.google.firebase.dataconnect.ConnectorConfig
 import com.google.firebase.dataconnect.FirebaseDataConnect
+import com.google.firebase.dataconnect.OptionalVariable
 import com.google.firebase.dataconnect.getInstance
 import com.google.firebase.dataconnect.serializers.TimestampSerializer
 import com.google.firebase.dataconnect.serializers.UUIDSerializer
@@ -69,6 +70,9 @@ internal data class CrearComandaConFlujoVars(
     val modalidadCobro: UnidadCobro,
     /** Solo en KILO; en PRENDA va `null`. */
     val precioKg: Double?,
+    /** Opcional: se omite (`Undefined`) si no se fija para mantener compatibilidad con conectores previos. */
+    val fechaEntregaEstimada: OptionalVariable<@Serializable(with = TimestampSerializer::class) Timestamp?> =
+        OptionalVariable.Undefined,
     val detalles: List<DetalleResuelto>,
 )
 
@@ -103,6 +107,18 @@ internal data class EditarComandaConDetallesData(
     val comanda_update: ComandaKey?,
 )
 
+@Serializable
+internal data class FijarEntregaEstimadaComandaVars(
+    @Serializable(with = UUIDSerializer::class) val id: UUID,
+    @Serializable(with = TimestampSerializer::class) val fechaEntregaEstimada: Timestamp?,
+)
+
+@Serializable
+@Suppress("ConstructorParameterNaming")
+internal data class FijarEntregaEstimadaComandaData(
+    val comanda_update: ComandaKey?,
+)
+
 /** Inserta cabecera, prendas, las cinco etapas y el historial en una sola transacción. */
 internal suspend fun crearComandaConFlujo(variables: CrearComandaConFlujoVars): String = solicitud {
     ConectorProduccion.mutation(
@@ -121,6 +137,18 @@ internal suspend fun editarComandaConDetalles(variables: EditarComandaConDetalle
             variables,
             serializer<EditarComandaConDetallesData>(),
             serializer<EditarComandaConDetallesVars>(),
+        ).execute()
+    }
+}
+
+/** Fija, cambia o quita (`null`) la entrega estimada de una comanda activa sin alterar `actualizadoEn`. */
+internal suspend fun fijarEntregaEstimadaComanda(id: UUID, fechaEntregaEstimada: Timestamp?) {
+    solicitud {
+        ConectorProduccion.mutation(
+            "FijarEntregaEstimadaComanda",
+            FijarEntregaEstimadaComandaVars(id, fechaEntregaEstimada),
+            serializer<FijarEntregaEstimadaComandaData>(),
+            serializer<FijarEntregaEstimadaComandaVars>(),
         ).execute()
     }
 }

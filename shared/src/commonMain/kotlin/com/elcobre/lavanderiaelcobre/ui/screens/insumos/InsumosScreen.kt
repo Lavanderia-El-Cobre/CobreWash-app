@@ -52,6 +52,7 @@ import com.elcobre.lavanderiaelcobre.ui.components.GlassSearchField
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSegmentedControl
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSheet
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitleScreen
+import com.elcobre.lavanderiaelcobre.ui.components.ListaTarjetasHueso
 import com.elcobre.lavanderiaelcobre.ui.components.QrScannerView
 import com.elcobre.lavanderiaelcobre.ui.components.SectionLabel
 import com.elcobre.lavanderiaelcobre.ui.components.StatusChip
@@ -180,9 +181,12 @@ private fun DetalleInsumoSeleccionado(elegido: InsumoInventario, inventario: Inv
 
 @Composable
 private fun EstadoVacioInsumos(inventario: InventarioState, buscar: String, modifier: Modifier = Modifier) {
+    if (inventario.cargando) {
+        ListaTarjetasHueso(cantidad = 4, etiqueta = "Cargando inventario de planta…", modifier = modifier)
+        return
+    }
     val colors = CobreTheme.colors
     val mensaje = when {
-        inventario.cargando -> "Cargando inventario de planta…"
         inventario.error != null -> "No se pudo actualizar el inventario."
         buscar.isNotBlank() -> "No encontramos insumos para \"$buscar\"."
         else -> "No hay insumos en esta vista."

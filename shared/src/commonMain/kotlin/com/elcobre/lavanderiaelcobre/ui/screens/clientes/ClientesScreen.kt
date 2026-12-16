@@ -34,6 +34,7 @@ import com.elcobre.lavanderiaelcobre.ui.components.GlassSearchField
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSheet
 import com.elcobre.lavanderiaelcobre.ui.components.Iniciales
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitleScreen
+import com.elcobre.lavanderiaelcobre.ui.components.ListaTarjetasHueso
 import com.elcobre.lavanderiaelcobre.ui.components.ProtegerCapturas
 import com.elcobre.lavanderiaelcobre.ui.components.Tono
 import com.elcobre.lavanderiaelcobre.ui.components.readableWidth
@@ -69,6 +70,9 @@ fun ClientesScreen(vm: ClientesViewModel, applySystemBarsInsets: Boolean = true)
             }
         }
         val lista = vm.filtrados
+        if (lista.isEmpty() && vm.cargando) {
+            item(key = "cargando") { ListaTarjetasHueso(etiqueta = "Cargando clientes…", modifier = Modifier.readableWidth()) }
+        }
         if (lista.isEmpty() && !vm.cargando) {
             item(key = "vacio") {
                 EstadoVacio(CobreIcons.Contacts, "No hay clientes que coincidan.", modifier = Modifier.readableWidth())

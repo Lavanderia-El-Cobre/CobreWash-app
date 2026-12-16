@@ -133,6 +133,8 @@ data class ComandaGestion(
     val observaciones: String? = null,
     val motivoAnulacion: String? = null,
     val fechaEntregaEstimada: String? = null,
+    /** Instante Unix en ms de la entrega estimada, para editarla y calcular atrasos. */
+    val fechaEntregaEstimadaMs: Long? = null,
     val fechaEntregaReal: String? = null,
     val lineas: List<LineaComanda> = emptyList(),
     val etapas: List<EtapaComanda> = emptyList(),
@@ -157,6 +159,9 @@ data class ComandaGestion(
 
     /** Solo una comanda lista (FINALIZADA) se entrega al cliente (`EntregarComanda`). */
     val puedeEntregar: Boolean get() = estado == EstadoComanda.FINALIZADA
+
+    /** La entrega estimada se puede fijar, cambiar o quitar en cualquier comanda activa (`FijarEntregaEstimadaComanda`). */
+    val puedeFijarEntrega: Boolean get() = estado.esActiva
 
     /** Una comanda pendiente sin etapas necesita que recepción le asocie el flujo. */
     val necesitaFlujo: Boolean get() = estado == EstadoComanda.PENDIENTE && etapas.isEmpty()

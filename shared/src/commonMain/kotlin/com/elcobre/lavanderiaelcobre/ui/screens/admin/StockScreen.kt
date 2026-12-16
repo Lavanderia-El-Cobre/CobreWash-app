@@ -47,6 +47,7 @@ import com.elcobre.lavanderiaelcobre.ui.components.GlassSearchField
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSegmentedControl
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSheet
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitleScreen
+import com.elcobre.lavanderiaelcobre.ui.components.ListaTarjetasHueso
 import com.elcobre.lavanderiaelcobre.ui.components.Tono
 import com.elcobre.lavanderiaelcobre.ui.components.TituloGrupo
 import com.elcobre.lavanderiaelcobre.ui.components.readableWidth
@@ -125,6 +126,9 @@ fun StockScreen(vm: StockViewModel, applySystemBarsInsets: Boolean = true) {
 
 private fun LazyListScope.listaStock(vm: StockViewModel, onAbrir: (InsumoInventario) -> Unit) {
     item(key = "buscar") { GlassSearchField(vm.busqueda, vm::buscar, "Buscar insumo", modifier = Modifier.readableWidth()) }
+    if (vm.filtrados.isEmpty() && vm.cargando) {
+        item(key = "cargando") { ListaTarjetasHueso(etiqueta = "Cargando inventario…", modifier = Modifier.readableWidth()) }
+    }
     if (vm.filtrados.isEmpty() && !vm.cargando) {
         item(key = "vacio") { EstadoVacio(CobreIcons.Inventory, "No hay insumos que coincidan.", modifier = Modifier.readableWidth()) }
     }
@@ -232,6 +236,11 @@ private fun ConteoCard(conteo: ConteoGestion, onResolver: ((ConteoGestion, Boole
 }
 
 private fun LazyListScope.listaMovimientos(vm: StockViewModel) {
+    if (vm.movimientos.isEmpty() && vm.cargando) {
+        item(key = "cargando-mov") {
+            ListaTarjetasHueso(cantidad = 3, etiqueta = "Cargando movimientos…", modifier = Modifier.readableWidth())
+        }
+    }
     if (vm.movimientos.isEmpty() && !vm.cargando) {
         item(key = "sin-mov") {
             EstadoVacio(CobreIcons.History, "Aún no hay movimientos registrados.", modifier = Modifier.readableWidth())

@@ -94,11 +94,11 @@ private fun mensajeAlta(error: FirebaseAuthException): String = when (error.erro
 }
 
 /**
- * Configura el enlace de retorno hacia la web (`/?login=1`) fuera de la app para que
- * la persona defina su contraseña inicial en el navegador.
+ * Configura el enlace de retorno hacia la web (`/?login=1&invitacion=1`) fuera de la app
+ * para que `/cuenta/accion` muestre «Activa tu cuenta» y la persona defina su contraseña.
  */
 private fun ajustesRetorno(): ActionCodeSettings =
-    ActionCodeSettings.newBuilder().setUrl("$ORIGEN_WEB/?login=1").setHandleCodeInApp(false).build()
+    ActionCodeSettings.newBuilder().setUrl("$ORIGEN_WEB/?login=1&invitacion=1").setHandleCodeInApp(false).build()
 
 /**
  * Reenvío sin enlace de retorno; un choque con el límite de un envío por minuto indica

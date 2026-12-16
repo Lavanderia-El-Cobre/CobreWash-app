@@ -15,9 +15,12 @@ import com.elcobre.lavanderiaelcobre.data.model.EstadoEstimacion
 import com.elcobre.lavanderiaelcobre.data.model.FiltroComandas
 import com.elcobre.lavanderiaelcobre.data.model.FormularioComanda
 import com.elcobre.lavanderiaelcobre.data.model.LineaFormulario
+import com.elcobre.lavanderiaelcobre.data.model.PesoPrendaInput
 import com.elcobre.lavanderiaelcobre.data.model.Validaciones
 import com.elcobre.lavanderiaelcobre.data.model.formularioDesde
+import com.elcobre.lavanderiaelcobre.data.model.pesosPorPrenda
 import com.elcobre.lavanderiaelcobre.data.model.prendasSugeridas
+import com.elcobre.lavanderiaelcobre.data.model.validarEntregaEstimada
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,16 +31,24 @@ import kotlin.uuid.Uuid
 /** Tamaño de página de la lista de comandas; "Cargar más" suma otra página. */
 internal const val PAGINA_COMANDAS = 20
 
+private data class ClaveEstimacion(
+    val servicioId: String,
+    val kg: Double,
+    val prendas: List<PesoPrendaInput>,
+)
+
 /**
  * Comandas de recepción y administración, como `app/intranet/comandas/page.tsx`:
  * lista con búsqueda por cliente y filtros por estado (con conteos), detalle,
- * creación, edición de pendientes, anulación con motivo y entrega de las listas.
+ * creación, edición de pendientes, entrega estimada opcional, anulación con motivo
+ * y entrega de las listas.
  */
 @Suppress("TooManyFunctions")
 class ComandasViewModel(
     private val repository: RecepcionRepository = crearRecepcionRepository(),
     scopeOverride: CoroutineScope? = null,
     private val idNuevo: () -> String = ::uuidAleatorio,
+    private val ahora: () -> Long = ::ahoraMs,
 ) : GestionViewModel(scopeOverride) {
 
     var filtro by mutableStateOf(FiltroComandas())
@@ -74,14 +85,17 @@ class ComandasViewModel(
     var errorFormulario by mutableStateOf<String?>(null)
         private set
 
+    // Entrega estimada que tenía la comanda al abrir edición: solo se valida y guarda si cambió.
+    private var entregaOriginalMs: Long? = null
+
     // Identidad reutilizada en reintentos de alta para evitar duplicar la comanda en red inestable.
     private var identidad: IdentidadComanda? = null
 
-    /** Consumo de insumos estimado por la web para el servicio y el peso del formulario. */
+    /** Consumo de insumos estimado por la web para el servicio, peso y prendas del formulario. */
     var estimacion by mutableStateOf<EstadoEstimacion>(EstadoEstimacion.SinPeso)
         private set
     private var estimacionJob: Job? = null
-    private var claveEstimacion: Pair<String, Double>? = null
+    private var claveEstimacion: ClaveEstimacion? = null
 
     /** Consulta la página de comandas según [filtro]; con [mas] amplía el límite en una página. */
     fun refrescar(mas: Boolean = false) {
@@ -141,6 +155,25 @@ class ComandasViewModel(
         }
     }
 
+    /**
+     * NFR02: recarga el detalle en segundo plano en paralelo con [refrescar], sin bloquear el
+     * cierre del formulario ni sumar su latencia al guardado.
+     */
+    private fun recargarDetalleEnSegundoPlano(id: String, avisoSiFalla: String? = null) {
+        val solicitud = ++consultaDetalle
+        cargandoDetalle = true
+        scope.launch {
+            try {
+                val recibido = repository.detalle(id)
+                if (solicitud == consultaDetalle && recibido != null) detalle = recibido
+            } catch (_: OperacionComandaException) {
+                if (solicitud == consultaDetalle && avisoSiFalla != null) mensaje = avisoSiFalla
+            } finally {
+                if (solicitud == consultaDetalle) cargandoDetalle = false
+            }
+        }
+    }
+
     fun cerrarDetalle() {
         consultaDetalle++
         cargandoDetalle = false
@@ -166,6 +199,7 @@ class ComandasViewModel(
     fun abrirNueva() {
         identidad = null
         edicion = null
+        entregaOriginalMs = null
         servicioElegidoPorUsuario = false
         errorFormulario = null
         formulario = FormularioComanda()
@@ -176,6 +210,7 @@ class ComandasViewModel(
     fun abrirEdicion(comanda: ComandaGestion) {
         if (!comanda.puedeEditar) return
         edicion = comanda
+        entregaOriginalMs = comanda.fechaEntregaEstimadaMs
         servicioElegidoPorUsuario = false
         errorFormulario = null
         formulario = formularioDesde(comanda)
@@ -211,6 +246,7 @@ class ComandasViewModel(
         if (guardando) return
         formulario = null
         edicion = null
+        entregaOriginalMs = null
         errorFormulario = null
         limpiarEstimacion()
     }
@@ -228,9 +264,9 @@ class ComandasViewModel(
     }
 
     /**
-     * Pide la estimación a la web cuando cambian el servicio o el peso, esperando a que se
-     * deje de escribir. Solo informa: sin conexión muestra "no disponible" y la comanda
-     * se puede guardar igual.
+     * Pide la estimación a la web cuando cambian el servicio, el peso o las prendas (IA01),
+     * esperando a que se deje de escribir. Solo informa: sin conexión muestra "no disponible"
+     * y la comanda se puede guardar igual.
      */
     private fun pedirEstimacion(f: FormularioComanda) {
         val kg = Cobro.leerPesoKg(f.pesoKg)
@@ -242,7 +278,8 @@ class ComandasViewModel(
             estimacion = EstadoEstimacion.SinPeso
             return
         }
-        val clave = servicioId to kg
+        val prendas = pesosPorPrenda(f.lineasValidas, f.pesoKg, catalogos.prendas)
+        val clave = ClaveEstimacion(servicioId, kg, prendas)
         if (clave == claveEstimacion) return
         claveEstimacion = clave
         estimacionJob?.cancel()
@@ -250,7 +287,7 @@ class ComandasViewModel(
         estimacionJob = scope.launch {
             delay(ESPERA_ESTIMACION_MS)
             estimacion = try {
-                EstadoEstimacion.Lista(repository.estimarConsumo(servicioId, kg))
+                EstadoEstimacion.Lista(repository.estimarConsumo(servicioId, kg, prendas))
             } catch (_: OperacionComandaException) {
                 EstadoEstimacion.NoDisponible
             }
@@ -292,22 +329,28 @@ class ComandasViewModel(
 
     /**
      * Valida y persiste el formulario actual. En edición envía `actualizadoEn` para detectar
-     * conflictos de concurrencia; en creación puede dar de alta primero al cliente nuevo.
+     * conflictos de concurrencia y solo valida/actualiza la entrega estimada si cambió.
+     * NFR02: al confirmar la mutación cierra el formulario de inmediato y recarga en paralelo.
      */
     fun guardar() {
         val f = formulario ?: return
-        f.validar()?.let {
-            errorFormulario = it
+        val editando = edicion
+        val entregaCambio = editando == null || f.fechaEntregaEstimadaMs != entregaOriginalMs
+        val errorValidacion = f.validar()
+            ?: if (entregaCambio) validarEntregaEstimada(f.fechaEntregaEstimadaMs, ahora()) else null
+        if (errorValidacion != null) {
+            errorFormulario = errorValidacion
             return
         }
-        val editando = edicion
         operar(
             confirmacion = if (editando != null) "Comanda ${editando.numero} actualizada correctamente." else null,
             alTerminar = { problema ->
                 if (problema == null) {
                     formulario = null
                     edicion = null
+                    entregaOriginalMs = null
                     refrescar()
+                    if (editando != null) recargarDetalleEnSegundoPlano(editando.id)
                 } else {
                     errorFormulario = if (editando != null) {
                         "$problema Revisa la comanda actualizada antes de reintentar; " +
@@ -320,7 +363,7 @@ class ComandasViewModel(
         ) {
             if (editando != null) {
                 repository.editarComanda(editando.id, editando.actualizadoEn, f)
-                detalle = repository.detalle(editando.id)
+                if (entregaCambio) repository.fijarEntregaEstimada(editando.id, f.fechaEntregaEstimadaMs)
             } else {
                 crear(f)
             }
@@ -346,19 +389,40 @@ class ComandasViewModel(
         val id = identidad ?: IdentidadComanda(idNuevo(), Validaciones.generarNumeroComanda()).also { identidad = it }
         val creada = repository.crearComanda(id, f)
         // Una vez confirmada la creación en servidor, se cierra el formulario y se limpia la identidad
-        // para que un fallo al leer el comprobante nunca provoque un reintento duplicado.
+        // para que un fallo al leer el comprobante nunca provoque un reintento duplicado (NFR02).
         identidad = null
         formulario = null
         edicion = null
+        entregaOriginalMs = null
         mensaje = listOfNotNull("Comanda ${id.numero} creada correctamente.", avisoCuenta).joinToString(" ")
-        detalle = try {
-            repository.detalle(creada)
-        } catch (_: OperacionComandaException) {
-            mensaje = listOfNotNull(
-                "Comanda ${id.numero} creada. No se pudo cargar su comprobante; ábrela desde la lista.",
-                avisoCuenta,
-            ).joinToString(" ")
-            null
+        val avisoFallo = listOfNotNull(
+            "Comanda ${id.numero} creada. No se pudo cargar su comprobante; ábrela desde la lista.",
+            avisoCuenta,
+        ).joinToString(" ")
+        recargarDetalleEnSegundoPlano(creada, avisoSiFalla = avisoFallo)
+    }
+
+    /** Fija, cambia o quita (`null`) la entrega estimada de una comanda activa (`FijarEntregaEstimadaComanda`). */
+    fun fijarEntregaEstimada(comanda: ComandaGestion, fechaMs: Long?, alTerminar: (String?) -> Unit = {}) {
+        if (!comanda.puedeFijarEntrega) return
+        val errorFecha = validarEntregaEstimada(fechaMs, ahora())
+        if (errorFecha != null) {
+            alTerminar(errorFecha)
+            return
+        }
+        val confirmacion = if (fechaMs != null) {
+            "Entrega estimada de ${comanda.numero} actualizada."
+        } else {
+            "Se quitó la entrega estimada de ${comanda.numero}."
+        }
+        operar(confirmacion, alTerminar = { problema ->
+            alTerminar(problema)
+            if (problema == null) {
+                refrescar()
+                recargarDetalleEnSegundoPlano(comanda.id)
+            }
+        }) {
+            repository.fijarEntregaEstimada(comanda.id, fechaMs)
         }
     }
 
@@ -367,10 +431,12 @@ class ComandasViewModel(
         if (!comanda.puedeAnular) return
         operar("Comanda ${comanda.numero} anulada correctamente.", alTerminar = {
             alTerminar(it)
-            if (it == null) refrescar()
+            if (it == null) {
+                refrescar()
+                recargarDetalleEnSegundoPlano(comanda.id)
+            }
         }) {
             repository.anular(comanda.id, motivo)
-            detalle = repository.detalle(comanda.id)
         }
     }
 
@@ -380,19 +446,27 @@ class ComandasViewModel(
         operar("Comanda ${comanda.numero} entregada. Se registró la fecha y el historial.", alTerminar = {
             if (it != null) error = it
             alTerminar(it)
-            if (it == null) refrescar()
+            if (it == null) {
+                refrescar()
+                recargarDetalleEnSegundoPlano(comanda.id)
+            }
         }) {
             repository.entregar(comanda.id)
-            detalle = repository.detalle(comanda.id)
         }
     }
 
     /** Asocia el flujo de etapas de producción a una comanda que todavía no tiene etapas. */
     fun asociarFlujo(comanda: ComandaGestion) {
         if (!comanda.necesitaFlujo) return
-        operar("Flujo asociado correctamente.", alTerminar = { if (it == null) refrescar() else error = it }) {
+        operar("Flujo asociado correctamente.", alTerminar = {
+            if (it == null) {
+                refrescar()
+                recargarDetalleEnSegundoPlano(comanda.id)
+            } else {
+                error = it
+            }
+        }) {
             repository.asociarFlujo(comanda.id)
-            detalle = repository.detalle(comanda.id)
         }
     }
 
@@ -411,6 +485,7 @@ class ComandasViewModel(
         detalle = null
         formulario = null
         edicion = null
+        entregaOriginalMs = null
         identidad = null
         errorFormulario = null
         catalogos = CatalogosComanda()

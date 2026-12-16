@@ -16,11 +16,13 @@ import com.elcobre.lavanderiaelcobre.data.model.LineaComanda
 import com.elcobre.lavanderiaelcobre.data.model.ModalidadCobro
 import com.elcobre.lavanderiaelcobre.data.model.NuevoClienteInput
 import com.elcobre.lavanderiaelcobre.data.model.PaginaComandas
+import com.elcobre.lavanderiaelcobre.data.model.PesoPrendaInput
 import com.elcobre.lavanderiaelcobre.data.model.TipoClienteFicha
 import com.elcobre.lavanderiaelcobre.data.model.TipoPrendaCatalogo
 import com.elcobre.lavanderiaelcobre.data.model.Telefonos
 import com.elcobre.lavanderiaelcobre.data.model.TipoServicioCatalogo
 import com.elcobre.lavanderiaelcobre.data.model.Validaciones
+import com.elcobre.lavanderiaelcobre.data.model.catalogoCubre
 import com.elcobre.lavanderiaelcobre.data.model.detalleParaGuardar
 import com.elcobre.lavanderiaelcobre.dataconnect.ComandaEstado
 import com.elcobre.lavanderiaelcobre.dataconnect.ExampleConnector
@@ -32,6 +34,7 @@ import com.elcobre.lavanderiaelcobre.dataconnect.UnidadCobro
 import com.elcobre.lavanderiaelcobre.dataconnect.execute
 import com.elcobre.lavanderiaelcobre.dataconnect.instance
 import com.elcobre.lavanderiaelcobre.dataconnect.ref
+import com.google.firebase.dataconnect.OptionalVariable
 import com.google.firebase.dataconnect.QueryRef
 import java.util.UUID
 
@@ -80,7 +83,8 @@ private fun GetComandasPaginadasQuery.Data.ComandasItem.aGestion() = ComandaGest
     actualizadoEn = versionDe(actualizadoEn),
     codigoQr = codigoQr.toString(),
     empresa = empresa, proyecto = proyecto, observaciones = observaciones, motivoAnulacion = motivoAnulacion,
-    fechaEntregaEstimada = fechaEntregaEstimada?.let(::fechaCorta),
+    fechaEntregaEstimada = fechaEntregaEstimada?.let(::fechaHora),
+    fechaEntregaEstimadaMs = fechaEntregaEstimada?.millis(),
     lineas = comandaDetalles_on_comanda.map {
         LineaComanda(
             it.tipoPrenda.nombre, it.tipoServicio.nombre, it.cantidad, it.precioUnitario, it.detalle.orEmpty(),
@@ -106,7 +110,8 @@ private fun GetComandaDetalleQuery.Data.Comanda.aGestion() = ComandaGestion(
     actualizadoEn = versionDe(actualizadoEn),
     codigoQr = codigoQr.toString(),
     empresa = empresa, proyecto = proyecto, observaciones = observaciones, motivoAnulacion = motivoAnulacion,
-    fechaEntregaEstimada = fechaEntregaEstimada?.let(::fechaCorta),
+    fechaEntregaEstimada = fechaEntregaEstimada?.let(::fechaHora),
+    fechaEntregaEstimadaMs = fechaEntregaEstimada?.millis(),
     fechaEntregaReal = fechaEntregaReal?.let(::fechaHora),
     lineas = comandaDetalles_on_comanda.map {
         LineaComanda(
@@ -134,6 +139,10 @@ private fun GetComandaDetalleQuery.Data.Comanda.aGestion() = ComandaGestion(
 @Suppress("TooManyFunctions")
 private class FirebaseRecepcionRepository : RecepcionRepository {
     private val dc get() = ExampleConnector.instance
+
+    // NFR02: catálogo en memoria para resolver prendas/servicios sin viaje previo al servidor.
+    @Volatile
+    private var catalogoCache: CatalogosComanda? = null
 
     override suspend fun comandas(filtro: FiltroComandas, offset: Int, limit: Int): PaginaComandas = solicitud {
         val data = dc.getComandasPaginadas.ref {
@@ -174,29 +183,36 @@ private class FirebaseRecepcionRepository : RecepcionRepository {
                     rut = it.rut, telefono = it.telefono, email = it.email, direccion = it.direccion,
                 )
             },
-        )
+        ).also { catalogoCache = it }
     }
 
     /**
      * Resuelve (o crea) los tipos de prenda y servicio por nombre normalizado antes de
-     * insertar la comanda, como la web: así una cabecera nunca queda sin sus prendas.
-     * Todas las líneas llevan el servicio de la comanda, su parte del peso y el cobro
-     * calculado por [FormularioComanda.resolverCobro].
+     * insertar la comanda, como la web (NFR02): si el catálogo en memoria ya los cubre
+     * se evita la consulta previa; solo se relee del servidor cuando falta alguno para
+     * proteger los índices únicos.
      */
     private suspend fun resolverDetalles(formulario: FormularioComanda, cobro: CobroResuelto): List<DetalleResuelto> {
-        val catalogo = catalogos()
+        val nombreServicio = formulario.servicio.trim().ifEmpty { "Lavado" }
+        val nombresPrendas = cobro.lineas.map { Cobro.normalizarPrendaNueva(it.linea.prenda) }
+        val catalogo = catalogoCache?.takeIf { catalogoCubre(it, nombreServicio, nombresPrendas) } ?: catalogos()
         val prendas = catalogo.prendas.associate { Validaciones.normalizarCatalogo(it.nombre) to it.id }.toMutableMap()
         val servicios = catalogo.servicios.associate { Validaciones.normalizarCatalogo(it.nombre) to it.id }.toMutableMap()
-        val nombreServicio = formulario.servicio.trim().ifEmpty { "Lavado" }
+        val nuevosServicios = mutableListOf<TipoServicioCatalogo>()
+        val nuevasPrendas = mutableListOf<TipoPrendaCatalogo>()
         val servicioId = servicios.getOrPut(Validaciones.normalizarCatalogo(nombreServicio)) {
-            dc.crearTipoServicio.execute(nombreServicio, 0.0).data.tipoServicio_insert.id.toString()
+            dc.crearTipoServicio.execute(nombreServicio, 0.0).data.tipoServicio_insert.id.toString().also { id ->
+                nuevosServicios += TipoServicioCatalogo(id, nombreServicio, 0.0)
+            }
         }
-        return cobro.lineas.map { cobrada ->
+        val resueltos = cobro.lineas.mapIndexed { indice, cobrada ->
             val linea = cobrada.linea
             // Las prendas nuevas se guardan en mayúsculas y con 2 a 60 caracteres, como el catálogo.
-            val nombrePrenda = Cobro.normalizarPrendaNueva(linea.prenda)
+            val nombrePrenda = nombresPrendas[indice]
             val prendaId = prendas.getOrPut(Validaciones.normalizarCatalogo(nombrePrenda)) {
-                dc.crearTipoPrenda.execute(nombrePrenda).data.tipoPrenda_insert.id.toString()
+                dc.crearTipoPrenda.execute(nombrePrenda).data.tipoPrenda_insert.id.toString().also { id ->
+                    nuevasPrendas += TipoPrendaCatalogo(id, nombrePrenda)
+                }
             }
             DetalleResuelto(
                 tipoPrendaId = UUID.fromString(prendaId),
@@ -208,6 +224,13 @@ private class FirebaseRecepcionRepository : RecepcionRepository {
                 subtotal = cobrada.subtotal,
             )
         }
+        if (nuevosServicios.isNotEmpty() || nuevasPrendas.isNotEmpty()) {
+            catalogoCache = catalogo.copy(
+                servicios = catalogo.servicios + nuevosServicios,
+                prendas = catalogo.prendas + nuevasPrendas,
+            )
+        }
+        return resueltos
     }
 
     private fun cobroDe(formulario: FormularioComanda): CobroResuelto =
@@ -234,6 +257,9 @@ private class FirebaseRecepcionRepository : RecepcionRepository {
                     observaciones = opcional(formulario.observaciones),
                     modalidadCobro = unidadCobro(cobro),
                     precioKg = cobro.precioKg,
+                    fechaEntregaEstimada = formulario.fechaEntregaEstimadaMs
+                        ?.let { OptionalVariable.Value(timestampDeMillis(it)) }
+                        ?: OptionalVariable.Undefined,
                     detalles = detalles,
                 ),
             )
@@ -263,6 +289,10 @@ private class FirebaseRecepcionRepository : RecepcionRepository {
                 detalles = detalles.map { it.conComanda(comandaId) },
             ),
         )
+    }
+
+    override suspend fun fijarEntregaEstimada(id: String, fechaEntregaEstimadaMs: Long?) {
+        fijarEntregaEstimadaComanda(UUID.fromString(id), fechaEntregaEstimadaMs?.let(::timestampDeMillis))
     }
 
     override suspend fun anular(id: String, motivo: String): Unit = solicitud {
@@ -341,8 +371,11 @@ private class FirebaseRecepcionRepository : RecepcionRepository {
         }
     }
 
-    override suspend fun estimarConsumo(tipoServicioId: String, pesoKg: Double): EstimacionConsumo =
-        estimarConsumoWeb(tipoServicioId, pesoKg)
+    override suspend fun estimarConsumo(
+        tipoServicioId: String,
+        pesoKg: Double,
+        prendas: List<PesoPrendaInput>,
+    ): EstimacionConsumo = estimarConsumoWeb(tipoServicioId, pesoKg, prendas)
 
     override suspend fun incidencias(): List<IncidenciaGestion> = solicitud {
         dc.getIncidencias.ref().execute(SERVER).data.incidenciaComandas.map {

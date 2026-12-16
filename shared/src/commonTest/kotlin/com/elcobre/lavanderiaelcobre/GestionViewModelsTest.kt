@@ -14,25 +14,33 @@ import com.elcobre.lavanderiaelcobre.data.model.CatalogosComanda
 import com.elcobre.lavanderiaelcobre.data.model.ClienteFicha
 import com.elcobre.lavanderiaelcobre.data.model.ComandaEntrega
 import com.elcobre.lavanderiaelcobre.data.model.ComandaGestion
+import com.elcobre.lavanderiaelcobre.data.model.ConsumoPrendaInsumo
+import com.elcobre.lavanderiaelcobre.data.model.DesglosePrenda
 import com.elcobre.lavanderiaelcobre.data.model.DisponibilidadVehiculo
 import com.elcobre.lavanderiaelcobre.data.model.EntregasReparto
 import com.elcobre.lavanderiaelcobre.data.model.EstadoComanda
 import com.elcobre.lavanderiaelcobre.data.model.EstadoCondicionVehiculo
+import com.elcobre.lavanderiaelcobre.data.model.EstadoEstimacion
 import com.elcobre.lavanderiaelcobre.data.model.EstadoIncidencia
 import com.elcobre.lavanderiaelcobre.data.model.EstadoSalida
+import com.elcobre.lavanderiaelcobre.data.model.EstimacionConsumo
 import com.elcobre.lavanderiaelcobre.data.model.FiltroComandas
 import com.elcobre.lavanderiaelcobre.data.model.FormularioComanda
 import com.elcobre.lavanderiaelcobre.data.model.FotoChequeo
 import com.elcobre.lavanderiaelcobre.data.model.InspeccionInput
 import com.elcobre.lavanderiaelcobre.data.model.InspeccionReparto
+import com.elcobre.lavanderiaelcobre.data.model.InsumoEstimado
 import com.elcobre.lavanderiaelcobre.data.model.LineaFormulario
+import com.elcobre.lavanderiaelcobre.data.model.NivelStock
 import com.elcobre.lavanderiaelcobre.data.model.NuevoClienteInput
 import com.elcobre.lavanderiaelcobre.data.model.PaginaComandas
 import com.elcobre.lavanderiaelcobre.data.model.PanelReparto
+import com.elcobre.lavanderiaelcobre.data.model.PesoPrendaInput
 import com.elcobre.lavanderiaelcobre.data.model.ProblemaEntrega
 import com.elcobre.lavanderiaelcobre.data.model.RolRef
 import com.elcobre.lavanderiaelcobre.data.model.SalidaReparto
 import com.elcobre.lavanderiaelcobre.data.model.TipoClienteFicha
+import com.elcobre.lavanderiaelcobre.data.model.TipoPrendaCatalogo
 import com.elcobre.lavanderiaelcobre.data.model.TipoServicioCatalogo
 import com.elcobre.lavanderiaelcobre.data.model.UsuarioGestion
 import com.elcobre.lavanderiaelcobre.data.model.VehiculoReparto
@@ -57,8 +65,11 @@ class GestionViewModelsTest {
 
     private class RecepcionFalsa : RecepcionRepository {
         val creadas = mutableListOf<IdentidadComanda>()
+        val formulariosCreados = mutableListOf<FormularioComanda>()
         val clientesCreados = mutableListOf<NuevoClienteInput>()
         val ediciones = mutableListOf<String>()
+        val entregasFijadas = mutableListOf<Pair<String, Long?>>()
+        val estimacionesPedidas = mutableListOf<Triple<String, Double, List<PesoPrendaInput>>>()
         var fallosCrear = 0
         var fallarDetalle = false
         var errorEntregar: String? = null
@@ -81,7 +92,10 @@ class GestionViewModelsTest {
             errorEntregar?.let { throw OperacionComandaException(it) }
         }
 
-        override suspend fun catalogos() = CatalogosComanda(servicios = listOf(TipoServicioCatalogo("s1", "Lavado", 1200.0)))
+        override suspend fun catalogos() = CatalogosComanda(
+            servicios = listOf(TipoServicioCatalogo("s1", "Lavado", 1200.0)),
+            prendas = listOf(TipoPrendaCatalogo("p1", "TOALLA BAÑO"), TipoPrendaCatalogo("p2", "CAMISA")),
+        )
 
         override suspend fun crearCliente(input: NuevoClienteInput): String {
             clientesCreados += input
@@ -90,6 +104,7 @@ class GestionViewModelsTest {
 
         override suspend fun crearComanda(identidad: IdentidadComanda, formulario: FormularioComanda): String {
             creadas += identidad
+            formulariosCreados += formulario
             if (fallosCrear-- > 0) throw OperacionComandaException("Sin conexión")
             comandasGuardadas += ComandaGestion(
                 identidad.id,
@@ -99,12 +114,33 @@ class GestionViewModelsTest {
                 0.0,
                 "",
                 "1.0",
+                fechaEntregaEstimadaMs = formulario.fechaEntregaEstimadaMs,
             )
             return identidad.id
         }
 
         override suspend fun editarComanda(id: String, version: String, formulario: FormularioComanda) {
             ediciones += "$id@$version"
+        }
+
+        override suspend fun fijarEntregaEstimada(id: String, fechaEntregaEstimadaMs: Long?) {
+            entregasFijadas += id to fechaEntregaEstimadaMs
+        }
+
+        override suspend fun estimarConsumo(
+            tipoServicioId: String,
+            pesoKg: Double,
+            prendas: List<PesoPrendaInput>,
+        ): EstimacionConsumo {
+            estimacionesPedidas += Triple(tipoServicioId, pesoKg, prendas)
+            return EstimacionConsumo(
+                insumos = listOf(InsumoEstimado("Cloro", "L", 0.15, 0.18, NivelStock.OK)),
+                alerta = false,
+                sinTasas = false,
+                porPrenda = prendas.map { p ->
+                    DesglosePrenda(p.tipoPrendaId, "TOALLA BAÑO", p.pesoKg, 1.5, listOf(ConsumoPrendaInsumo("Cloro", "L", 0.18)))
+                },
+            )
         }
     }
 
@@ -406,5 +442,75 @@ class GestionViewModelsTest {
         assertEquals("Evidencia 6", extra.etiqueta)
         assertEquals("Evidencia adicional #6", extra.tituloCamara)
         assertNull(extra.paso)
+    }
+
+    @Test
+    fun entregaEstimada_creaValidaYEditaSinBloquearComandasVencidas() {
+        val ahoraFijo = 1_800_000_000_000L
+        val futuro = ahoraFijo + 4 * 3_600_000L
+        val pasado = ahoraFijo - 3_600_000L
+        val repo = RecepcionFalsa()
+        val vm = ComandasViewModel(repo, scope(), idNuevo = { "uuid-ent" }, ahora = { ahoraFijo })
+
+        // Rechaza entrega en el pasado al crear.
+        vm.abrirNueva()
+        vm.actualizarFormulario(formularioNuevoCliente.copy(fechaEntregaEstimadaMs = pasado))
+        vm.guardar()
+        assertNotNull(vm.errorFormulario)
+        assertTrue(repo.creadas.isEmpty())
+
+        // Acepta entrega futura al crear.
+        vm.actualizarFormulario(formularioNuevoCliente.copy(fechaEntregaEstimadaMs = futuro))
+        vm.guardar()
+        assertEquals(futuro, repo.formulariosCreados.single().fechaEntregaEstimadaMs)
+
+        // Al editar una comanda pendiente con entrega ya vencida sin tocarla, no bloquea ni llama FijarEntregaEstimada.
+        val vencida = repo.comandasGuardadas[0].copy(fechaEntregaEstimadaMs = pasado)
+        vm.abrirEdicion(vencida)
+        vm.actualizarFormulario(
+            vm.formulario!!.copy(lineas = listOf(LineaFormulario(prenda = "CAMISA", precioUnitario = 1000.0)), pesoKg = "2"),
+        )
+        vm.guardar()
+        assertEquals(listOf("k1@10.0"), repo.ediciones)
+        assertTrue(repo.entregasFijadas.isEmpty())
+
+        // Al editar cambiando la entrega estimada, sí invoca FijarEntregaEstimada.
+        vm.abrirEdicion(vencida)
+        vm.actualizarFormulario(
+            vm.formulario!!.copy(
+                lineas = listOf(LineaFormulario(prenda = "CAMISA", precioUnitario = 1000.0)),
+                pesoKg = "2",
+                fechaEntregaEstimadaMs = futuro,
+            ),
+        )
+        vm.guardar()
+        assertEquals(listOf<Pair<String, Long?>>("k1" to futuro), repo.entregasFijadas)
+
+        // Acción directa para fijar y quitar estimación en comanda FINALIZADA.
+        var errorDirecto: String? = "pendiente"
+        vm.fijarEntregaEstimada(repo.comandasGuardadas[1], pasado) { errorDirecto = it }
+        assertNotNull(errorDirecto)
+        vm.fijarEntregaEstimada(repo.comandasGuardadas[1], null) { errorDirecto = it }
+        assertNull(errorDirecto)
+        assertEquals("k2", repo.entregasFijadas.last().first)
+        assertNull(repo.entregasFijadas.last().second)
+    }
+
+    @Test
+    fun estimacionIa_enviaDesglosePorPrendaYActualizaEstado() = kotlinx.coroutines.test.runTest {
+        val repo = RecepcionFalsa()
+        val vm = ComandasViewModel(repo, this)
+        vm.abrirNueva()
+        vm.actualizarFormulario(formularioNuevoCliente)
+        testScheduler.advanceTimeBy(700L)
+        testScheduler.runCurrent()
+
+        val pedido = repo.estimacionesPedidas.last()
+        assertEquals("s1", pedido.first)
+        assertEquals(4.5, pedido.second)
+        assertEquals(listOf(PesoPrendaInput("p1", 4.5)), pedido.third)
+        val lista = vm.estimacion as EstadoEstimacion.Lista
+        assertEquals(1, lista.estimacion.porPrenda.size)
+        assertEquals("p1", lista.estimacion.porPrenda.single().tipoPrendaId)
     }
 }

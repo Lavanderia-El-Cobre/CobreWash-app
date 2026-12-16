@@ -42,6 +42,8 @@ import com.elcobre.lavanderiaelcobre.ui.components.GlassSegmentedControl
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSheet
 import com.elcobre.lavanderiaelcobre.ui.components.KpiTile
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitleScreen
+import com.elcobre.lavanderiaelcobre.ui.components.ListaTarjetasHueso
+import com.elcobre.lavanderiaelcobre.ui.components.PanelHueso
 import com.elcobre.lavanderiaelcobre.ui.components.Tono
 import com.elcobre.lavanderiaelcobre.ui.components.TituloGrupo
 import com.elcobre.lavanderiaelcobre.ui.components.readableWidth
@@ -69,8 +71,12 @@ fun ReportesScreen(vm: ReportesViewModel, applySystemBarsInsets: Boolean = true)
         }
         item(key = "estado") { EstadoCarga(vm.cargando, vm.error, Modifier.readableWidth()) }
         if (reporte == null) {
-            if (!vm.cargando) item(key = "vacio") {
-                EstadoVacio(CobreIcons.BarChart, "Sin datos para el periodo.", modifier = Modifier.readableWidth())
+            if (vm.cargando) {
+                item(key = "cargando") { PanelHueso(etiqueta = "Cargando reportes…", modifier = Modifier.readableWidth()) }
+            } else {
+                item(key = "vacio") {
+                    EstadoVacio(CobreIcons.BarChart, "Sin datos para el periodo.", modifier = Modifier.readableWidth())
+                }
             }
             return@LargeTitleScreen
         }
@@ -157,6 +163,11 @@ fun EtapasScreen(vm: EtapasViewModel, applySystemBarsInsets: Boolean = true) {
             Column(modifier = Modifier.readableWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AvisoExito(vm.mensaje, onCerrar = vm::limpiarMensajes)
                 EstadoCarga(vm.cargando, vm.error)
+            }
+        }
+        if (vm.etapas.isEmpty() && vm.cargando) {
+            item(key = "cargando") {
+                ListaTarjetasHueso(cantidad = 5, etiqueta = "Cargando etapas…", modifier = Modifier.readableWidth())
             }
         }
         vm.etapas.forEach { etapa ->

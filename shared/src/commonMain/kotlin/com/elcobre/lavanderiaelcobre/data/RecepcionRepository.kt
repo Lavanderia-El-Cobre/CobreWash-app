@@ -11,6 +11,7 @@ import com.elcobre.lavanderiaelcobre.data.model.IncidenciaGestion
 import com.elcobre.lavanderiaelcobre.data.model.NuevoClienteInput
 import com.elcobre.lavanderiaelcobre.data.model.PaginaComandas
 import com.elcobre.lavanderiaelcobre.data.model.PaginaProduccion
+import com.elcobre.lavanderiaelcobre.data.model.PesoPrendaInput
 
 /** Mensaje uniforme cuando una operación aún no cuenta con implementación nativa en la plataforma. */
 internal const val NO_DISPONIBLE_PLATAFORMA = "Esta función aún no está disponible en iOS."
@@ -57,6 +58,9 @@ interface RecepcionRepository {
 
     /** Reemplaza cabecera y prendas de una comanda pendiente (`EditarComandaConDetalles`). */
     suspend fun editarComanda(id: String, version: String, formulario: FormularioComanda): Unit = noDisponible()
+
+    /** Fija, cambia o quita (`null`) la fecha de entrega estimada de una comanda activa (`FijarEntregaEstimadaComanda`). */
+    suspend fun fijarEntregaEstimada(id: String, fechaEntregaEstimadaMs: Long?): Unit = noDisponible()
     suspend fun anular(id: String, motivo: String): Unit = noDisponible()
     suspend fun entregar(id: String): Unit = noDisponible()
     suspend fun asociarFlujo(id: String): Unit = noDisponible()
@@ -72,7 +76,11 @@ interface RecepcionRepository {
     suspend fun editarCliente(id: String, input: NuevoClienteInput): Unit = noDisponible()
 
     /** Estimación de consumo de insumos que calcula la web (`POST /api/ia/estimar-comanda`). */
-    suspend fun estimarConsumo(tipoServicioId: String, pesoKg: Double): EstimacionConsumo = noDisponible()
+    suspend fun estimarConsumo(
+        tipoServicioId: String,
+        pesoKg: Double,
+        prendas: List<PesoPrendaInput> = emptyList(),
+    ): EstimacionConsumo = noDisponible()
 
     suspend fun incidencias(): List<IncidenciaGestion> = noDisponible()
     suspend fun actualizarIncidencia(id: String, estado: EstadoIncidencia): Unit = noDisponible()

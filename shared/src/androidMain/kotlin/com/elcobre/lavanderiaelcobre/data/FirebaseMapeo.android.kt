@@ -23,6 +23,13 @@ internal fun fechaHora(ts: Timestamp?): String = ts?.let {
 /** Convierte un [Timestamp] de Firebase a milisegundos desde época sin perder precisión de ms. */
 internal fun Timestamp.millis(): Long = seconds * 1000 + nanoseconds / 1_000_000
 
+/** Construye un [Timestamp] de Firebase a partir de milisegundos desde época Unix. */
+internal fun timestampDeMillis(ms: Long): Timestamp {
+    val segundos = Math.floorDiv(ms, 1000L)
+    val nanos = (Math.floorMod(ms, 1000L) * 1_000_000L).toInt()
+    return Timestamp(segundos, nanos)
+}
+
 /**
  * Codifica `actualizadoEn` con precisión exacta de segundos y nanosegundos para control
  * de concurrencia optimista al editar comandas.

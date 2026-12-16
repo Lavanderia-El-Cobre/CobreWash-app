@@ -39,6 +39,7 @@ import com.elcobre.lavanderiaelcobre.ui.components.GlassSearchField
 import com.elcobre.lavanderiaelcobre.ui.components.GlassSheet
 import com.elcobre.lavanderiaelcobre.ui.components.KpiTile
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitleScreen
+import com.elcobre.lavanderiaelcobre.ui.components.ListaTarjetasHueso
 import com.elcobre.lavanderiaelcobre.ui.components.ProtegerCapturas
 import com.elcobre.lavanderiaelcobre.ui.components.SelectorConBusqueda
 import com.elcobre.lavanderiaelcobre.ui.components.TituloGrupo
@@ -93,6 +94,9 @@ fun EntregasScreen(vm: EntregasViewModel, applySystemBarsInsets: Boolean = true)
                 AvisoExito(vm.mensaje, onCerrar = vm::limpiarMensajes)
                 EstadoCarga(vm.cargando, vm.error)
             }
+        }
+        if (vm.comandas.isEmpty() && vm.cargando) {
+            item(key = "cargando") { ListaTarjetasHueso(etiqueta = "Cargando entregas…", modifier = Modifier.readableWidth()) }
         }
         if (vm.comandas.isEmpty() && !vm.cargando) {
             item(key = "vacio") {

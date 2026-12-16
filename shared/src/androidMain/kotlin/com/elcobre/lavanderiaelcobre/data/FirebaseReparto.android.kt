@@ -102,7 +102,7 @@ private fun GetComandasParaEntregaQuery.Data.ComandasItem.aEntrega(): ComandaEnt
         empresa = empresa,
         proyecto = proyecto,
         observaciones = observaciones,
-        fechaEntregaEstimada = fechaEntregaEstimada?.let(::fechaCorta),
+        fechaEntregaEstimada = fechaEntregaEstimada?.let(::fechaHora),
         prendas = resumen,
         problemas = problemas.map {
             ProblemaEntrega(

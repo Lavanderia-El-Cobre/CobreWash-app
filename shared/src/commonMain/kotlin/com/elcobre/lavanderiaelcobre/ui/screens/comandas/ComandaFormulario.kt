@@ -54,7 +54,7 @@ private enum class OrigenCliente(val etiqueta: String) { EXISTENTE("Cliente regi
  * opcionales y el panel de consumo estimado es solo informativo.
  */
 @Composable
-internal fun ComandaFormularioSheet(vm: ComandasViewModel, formulario: FormularioComanda) {
+internal fun ComandaFormularioSheet(vm: ComandasViewModel, formulario: FormularioComanda, ahoraMs: Long) {
     val edicion = vm.edicion
     val cambiar = vm::actualizarFormulario
     GlassSheet(
@@ -84,6 +84,12 @@ internal fun ComandaFormularioSheet(vm: ComandasViewModel, formulario: Formulari
         )
         SeccionCobro(vm, formulario)
         ConsumoEstimadoPanel(vm.estimacion, formulario.servicio)
+        CampoEntregaEstimada(
+            valorMs = formulario.fechaEntregaEstimadaMs,
+            onChange = { cambiar(formulario.copy(fechaEntregaEstimadaMs = it)) },
+            ahoraMs = ahoraMs,
+            enabled = !vm.guardando,
+        )
         SectionLabel(if (formulario.porKg) "Prendas (opcional por kg)" else "Prendas")
         formulario.lineas.forEachIndexed { indice, linea ->
             key(linea.uid) {

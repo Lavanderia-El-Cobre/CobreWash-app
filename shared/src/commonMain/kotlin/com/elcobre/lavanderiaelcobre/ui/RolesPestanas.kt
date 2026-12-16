@@ -145,7 +145,7 @@ internal fun RecepcionPestanas(tab: Pantalla, vm: CobreViewModel) {
     ) {
         PestanasAnimadas(tab = tab, items = NavRecepcion) { pestana ->
             when (pestana) {
-                Pantalla.Comandas -> ComandasScreen(m.comandas)
+                Pantalla.Comandas -> ComandasScreen(m.comandas, ahoraMs = ahora)
                 Pantalla.Produccion -> ProduccionScreen(m.produccion, PermisosProduccion(asociarFlujo = true), ahora)
                 Pantalla.Clientes -> ClientesScreen(m.clientes)
                 Pantalla.Avisos -> AvisosEquipo(m.avisos, "Avisos", "Comunicados de administración para recepción.")
@@ -301,7 +301,7 @@ internal fun AdminPestanas(tab: Pantalla, vm: CobreViewModel, flota: @Composable
                     vm.navegar(Pantalla.Comandas)
                     m.comandas.abrirDetalle(id)
                 })
-                Pantalla.Comandas -> ComandasScreen(m.comandas)
+                Pantalla.Comandas -> ComandasScreen(m.comandas, ahoraMs = ahora)
                 Pantalla.Stock -> StockScreen(m.stock)
                 Pantalla.Vehiculos -> flota()
                 Pantalla.Mas -> MasScreen(MasAdmin, vm.seccionMas, vm::abrirSeccion) { seccion ->
