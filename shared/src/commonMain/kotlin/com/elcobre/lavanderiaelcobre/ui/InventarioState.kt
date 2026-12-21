@@ -9,6 +9,7 @@ import com.elcobre.lavanderiaelcobre.data.InventarioRepository
 import com.elcobre.lavanderiaelcobre.data.OperacionComandaException
 import com.elcobre.lavanderiaelcobre.ui.screens.escaner.extraerQrInsumo
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import com.elcobre.lavanderiaelcobre.data.offline.AccionEnColaException
 
@@ -128,6 +129,55 @@ class InventarioState(private val scope: CoroutineScope, private val repository:
             }
         }
         return true
+    }
+
+    /** Suscribe en tiempo real el catálogo de insumos activos y los últimos conteos del usuario. */
+    suspend fun observar() {
+        if (!habilitado) return
+        val inicio = generacion
+        coroutineScope {
+            launch { observarCatalogo(inicio) }
+            launch { observarConteos(inicio) }
+        }
+    }
+
+    private suspend fun observarCatalogo(inicio: Int) {
+        var esperando = insumos.isEmpty()
+        if (esperando) cargando = true
+        error = null
+        try {
+            repository.observarCatalogo().collect { resultado ->
+                if (inicio != generacion) return@collect
+                val activos = resultado.filter { it.activo }.distinctBy { it.id }
+                val actualSeleccionado = seleccionado
+                insumos = if (actualSeleccionado != null && activos.none { it.id == actualSeleccionado.id }) {
+                    (activos + actualSeleccionado).sortedBy { it.nombre }
+                } else {
+                    activos
+                }
+                seleccionado = actualSeleccionado?.let { previo -> insumos.firstOrNull { it.id == previo.id } ?: previo }
+                error = null
+                if (esperando) {
+                    esperando = false
+                    cargando = false
+                }
+            }
+        } catch (causa: OperacionComandaException) {
+            if (inicio == generacion) error = "No se pudo cargar el inventario: ${causa.message}"
+        } finally {
+            if (esperando && inicio == generacion) cargando = false
+        }
+    }
+
+    private suspend fun observarConteos(inicio: Int) {
+        try {
+            repository.observarMisConteos().collect { remotos ->
+                if (inicio != generacion) return@collect
+                conteos = remotos.distinctBy { it.insumoId }.associateBy { it.insumoId }
+            }
+        } catch (_: OperacionComandaException) {
+            // El catálogo sigue siendo válido aunque no se pueda leer el historial de conteos.
+        }
     }
 
     /**

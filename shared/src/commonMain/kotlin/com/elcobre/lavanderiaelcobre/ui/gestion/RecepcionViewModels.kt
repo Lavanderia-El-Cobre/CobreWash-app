@@ -19,8 +19,11 @@ import com.elcobre.lavanderiaelcobre.data.model.PersonaRef
 import com.elcobre.lavanderiaelcobre.data.model.SolicitudContacto
 import com.elcobre.lavanderiaelcobre.data.model.validarFichaCliente
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 
 /** Fichas de clientes (`/intranet/clientes`): búsqueda, alta y edición. */
@@ -44,6 +47,9 @@ class ClientesViewModel(
                     (rut.isNotEmpty() && it.rut?.filter { c -> c.isLetterOrDigit() }?.lowercase()?.contains(rut) == true)
             }
         }
+
+    /** Suscribe el listado de fichas de clientes en tiempo real. */
+    suspend fun observar() = observarStream(repository.observarFichasClientes()) { clientes = it }
 
     fun refrescar() = cargar { clientes = repository.fichasClientes() }
 
@@ -92,6 +98,7 @@ class ProduccionViewModel(
     var busqueda by mutableStateOf("")
         private set
     private var limite = PAGINA_COMANDAS
+    private val parametrosFlow = MutableStateFlow("" to PAGINA_COMANDAS)
     private var busquedaJob: Job? = null
 
     // Contador para descartar respuestas antiguas si el usuario cambia la búsqueda rápido.
@@ -99,10 +106,24 @@ class ProduccionViewModel(
 
     val hayMas: Boolean get() = comandas.size < total
 
+    /** Suscribe el seguimiento de producción en tiempo real según búsqueda y límite vigentes. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun observar() {
+        val flujo = parametrosFlow.flatMapLatest { (texto, limiteActual) ->
+            repository.observarSeguimiento(texto, 0, limiteActual)
+        }
+        observarStream(flujo) { pagina ->
+            comandas = pagina.comandas
+            total = pagina.total
+            operarios = pagina.operarios
+        }
+    }
+
     /** Carga las comandas activas en planta; con [mas] amplía el límite en una página. */
     fun refrescar(mas: Boolean = false, limpiarError: Boolean = true) {
         if (mas && (cargando || !hayMas)) return
         if (mas) limite += PAGINA_COMANDAS
+        parametrosFlow.value = busqueda to limite
         val solicitud = ++consulta
         val texto = busqueda
         val limiteActual = limite
@@ -168,6 +189,7 @@ class ProduccionViewModel(
         operarios = emptyList()
         busqueda = ""
         limite = PAGINA_COMANDAS
+        parametrosFlow.value = "" to PAGINA_COMANDAS
     }
 }
 
@@ -185,6 +207,9 @@ class IncidenciasViewModel(
 
     /** Cantidad de incidencias aún pendientes (abiertas o en revisión). */
     val abiertas: Int get() = incidencias.count { it.estado != EstadoIncidencia.RESUELTA }
+
+    /** Suscribe las incidencias reportadas por planta en tiempo real. */
+    suspend fun observar() = observarStream(repository.observarIncidencias()) { incidencias = it }
 
     fun refrescar(limpiarError: Boolean = true) = cargar(limpiarError = limpiarError) { incidencias = repository.incidencias() }
 
@@ -220,14 +245,28 @@ class CotizacionesViewModel(
     var filtro by mutableStateOf<EstadoSolicitud?>(null)
         private set
     private var limite = PAGINA_COMANDAS
+    private val parametrosFlow = MutableStateFlow<Pair<EstadoSolicitud?, Int>>(null to PAGINA_COMANDAS)
     private var consulta = 0
 
     val hayMas: Boolean get() = solicitudes.size < total
+
+    /** Suscribe las solicitudes de contacto/cotización en tiempo real según filtro y límite. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun observar() {
+        val flujo = parametrosFlow.flatMapLatest { (estado, limiteActual) ->
+            repository.observarSolicitudes(estado, 0, limiteActual)
+        }
+        observarStream(flujo) { pagina ->
+            solicitudes = pagina.solicitudes
+            total = pagina.total
+        }
+    }
 
     /** Carga cotizaciones para el [filtro] vigente descartando respuestas si cambió en vuelo. */
     fun refrescar(mas: Boolean = false, limpiarError: Boolean = true) {
         if (mas && (cargando || !hayMas)) return
         if (mas) limite += PAGINA_COMANDAS
+        parametrosFlow.value = filtro to limite
         val solicitud = ++consulta
         val estado = filtro
         val limiteActual = limite
@@ -263,5 +302,6 @@ class CotizacionesViewModel(
         total = 0
         filtro = null
         limite = PAGINA_COMANDAS
+        parametrosFlow.value = null to PAGINA_COMANDAS
     }
 }

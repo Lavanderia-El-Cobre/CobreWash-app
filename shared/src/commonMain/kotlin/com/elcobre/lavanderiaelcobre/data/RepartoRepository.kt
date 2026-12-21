@@ -4,6 +4,8 @@ import com.elcobre.lavanderiaelcobre.data.model.EntregasReparto
 import com.elcobre.lavanderiaelcobre.data.model.InspeccionInput
 import com.elcobre.lavanderiaelcobre.data.model.PanelReparto
 import com.elcobre.lavanderiaelcobre.data.model.SalidaReparto
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 /**
  * Sección del repartidor, igual que `/intranet/reparto` y `/intranet/entregas` de la web:
@@ -31,6 +33,12 @@ interface RepartoRepository {
 
     /** Descarta estados de reintento locales de salidas/inspecciones al cancelar o reiniciar el flujo. */
     fun descartarReintentos() = Unit
+
+    /** Suscripción en tiempo real al panel de vehículo y salidas del repartidor. */
+    fun observarPanel(): Flow<PanelReparto> = flow { emit(panel()) }
+
+    /** Suscripción en tiempo real a las comandas listas para entrega y entregas propias. */
+    fun observarEntregas(): Flow<EntregasReparto> = flow { emit(entregas()) }
 }
 
 /** Fábrica por plataforma de [RepartoRepository] (Firebase Data Connect en Android; stub en iOS). */

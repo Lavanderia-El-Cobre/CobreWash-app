@@ -12,6 +12,8 @@ import com.elcobre.lavanderiaelcobre.data.model.NuevoClienteInput
 import com.elcobre.lavanderiaelcobre.data.model.PaginaComandas
 import com.elcobre.lavanderiaelcobre.data.model.PaginaProduccion
 import com.elcobre.lavanderiaelcobre.data.model.PesoPrendaInput
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 /** Mensaje uniforme cuando una operación aún no cuenta con implementación nativa en la plataforma. */
 internal const val NO_DISPONIBLE_PLATAFORMA = "Esta función aún no está disponible en iOS."
@@ -84,6 +86,22 @@ interface RecepcionRepository {
 
     suspend fun incidencias(): List<IncidenciaGestion> = noDisponible()
     suspend fun actualizarIncidencia(id: String, estado: EstadoIncidencia): Unit = noDisponible()
+
+    /** Suscripción en tiempo real a la página actual de comandas. */
+    fun observarComandas(filtro: FiltroComandas, offset: Int, limit: Int): Flow<PaginaComandas> =
+        flow { emit(comandas(filtro, offset, limit)) }
+
+    /** Suscripción en tiempo real al detalle completo de una comanda. */
+    fun observarDetalle(id: String): Flow<ComandaGestion?> = flow { emit(detalle(id)) }
+
+    /** Suscripción en tiempo real a los catálogos de servicios, prendas y clientes. */
+    fun observarCatalogos(): Flow<CatalogosComanda> = flow { emit(catalogos()) }
+
+    /** Suscripción en tiempo real a las fichas de clientes. */
+    fun observarFichasClientes(): Flow<List<ClienteFicha>> = flow { emit(fichasClientes()) }
+
+    /** Suscripción en tiempo real al listado de incidencias. */
+    fun observarIncidencias(): Flow<List<IncidenciaGestion>> = flow { emit(incidencias()) }
 }
 
 /** Seguimiento de producción de toda la planta (`/intranet/seguimiento`). */
@@ -94,6 +112,10 @@ interface ProduccionRepository {
     /** Reasigna una etapa activa a otro operario dejando [motivo] registrado en el historial. */
     suspend fun reasignar(comandaId: String, etapaId: String, operarioId: String, motivo: String): Unit = noDisponible()
     suspend fun reportarIncidencia(comandaId: String, motivo: String, descripcion: String): Unit = noDisponible()
+
+    /** Suscripción en tiempo real al tablero de seguimiento de producción. */
+    fun observarSeguimiento(buscar: String, offset: Int, limit: Int): Flow<PaginaProduccion> =
+        flow { emit(seguimiento(buscar, offset, limit)) }
 }
 
 /** Fábrica por plataforma de [RecepcionRepository] (Firebase Data Connect en Android; stub en iOS). */

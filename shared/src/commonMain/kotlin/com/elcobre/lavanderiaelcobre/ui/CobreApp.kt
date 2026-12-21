@@ -67,10 +67,14 @@ import com.elcobre.lavanderiaelcobre.ui.components.ButtonVariant
 import com.elcobre.lavanderiaelcobre.ui.components.CobreBackHandler
 import com.elcobre.lavanderiaelcobre.ui.components.CobreBackdrop
 import com.elcobre.lavanderiaelcobre.ui.components.CobreButton
+import com.elcobre.lavanderiaelcobre.ui.components.LargeTitleScreen
+import com.elcobre.lavanderiaelcobre.ui.components.ListaTarjetasHueso
 import com.elcobre.lavanderiaelcobre.ui.components.LocalGlassBackdrop
 import com.elcobre.lavanderiaelcobre.ui.components.LocalRootGlassBackdrop
 import com.elcobre.lavanderiaelcobre.ui.components.LocalShellPadding
+import com.elcobre.lavanderiaelcobre.ui.components.PanelHueso
 import com.elcobre.lavanderiaelcobre.ui.components.glassBackdropSource
+import com.elcobre.lavanderiaelcobre.ui.components.readableWidth
 import com.elcobre.lavanderiaelcobre.ui.components.rememberGlassBackdrop
 import com.elcobre.lavanderiaelcobre.ui.screens.avisos.AvisosScreen
 import com.elcobre.lavanderiaelcobre.ui.screens.dashboard.DashboardScreen
@@ -85,6 +89,8 @@ import com.elcobre.lavanderiaelcobre.ui.theme.ModoTema
 import com.elcobre.lavanderiaelcobre.ui.theme.cobreIsDark
 import com.elcobre.lavanderiaelcobre.ui.components.EstadoSincronizacion
 import com.elcobre.lavanderiaelcobre.data.offline.AccionesSinConexion
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * Las pestañas de cada rol comparten un mismo destino de la navegación raíz: así la barra
@@ -94,7 +100,26 @@ private const val CLAVE_PESTANAS = "pestanas"
 
 private fun esPestana(p: Pantalla): Boolean = p in TodasLasPestanas
 
-private fun claveDestino(p: Pantalla): Any = if (esPestana(p)) CLAVE_PESTANAS else p
+/**
+ * Estado visual de la navegación raíz: mientras [restaurando] es `true` muestra la pantalla
+ * principal del rol guardado con skeleton en vez de parpadear por [Pantalla.Login].
+ */
+private data class DestinoRaiz(
+    val pantalla: Pantalla,
+    val sesion: Sesion?,
+    val restaurando: Boolean,
+)
+
+private fun claveRol(s: Sesion?): String = when (s) {
+    is Sesion.DeAdministrador -> "admin"
+    is Sesion.DeRecepcionista -> "recepcionista"
+    is Sesion.DeRepartidor -> "repartidor"
+    is Sesion.DeOperario -> "operario"
+    null -> "ninguno"
+}
+
+private fun claveDestino(d: DestinoRaiz): Any =
+    if (esPestana(d.pantalla)) "$CLAVE_PESTANAS:${claveRol(d.sesion)}" else d.pantalla
 
 // Curvas enfatizadas de Material 3: arrancan rápido y frenan suave, con sensación similar a iOS.
 private val EntradaEnfatizada = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
@@ -123,14 +148,9 @@ fun CobreApp() {
             }
         }
     }
-    // Refresco periódico de comandas asignadas mientras la app es visible para operarios.
-    LaunchedEffect(vm.sesion, lifecycle) {
-        if (vm.operario != null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                kotlinx.coroutines.delay(30_000)
-                vm.refrescarComandas()
-            }
-        }
+    // Suscripción en tiempo real de comandas asignadas mientras la app es visible para operarios.
+    SuscripcionActiva(vm.sesion) {
+        if (vm.operario != null) vm.observarComandas()
     }
     RefrescarAlSincronizar(vm.sesion) {
         if (vm.operario != null) {
@@ -167,7 +187,7 @@ fun CobreApp() {
             }
             AvisoErrorOperacion(vm)
             AvisoInformativoOperacion(vm)
-            if (vm.cargando && vm.pedidos.isEmpty()) {
+            if (vm.cargando && vm.pedidos.isEmpty() && vm.pantalla != Pantalla.Dashboard) {
                 androidx.compose.material3.CircularProgressIndicator(
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -187,40 +207,115 @@ fun CobreApp() {
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun NavegacionRaiz(vm: CobreViewModel) {
+    val sesionRestaurando = vm.sesionRestaurando
+    val restaurando = vm.sesion == null && sesionRestaurando != null
+    val sesionVisible = vm.sesion ?: sesionRestaurando
+    val pantallaActual = if (vm.sesion == null && sesionRestaurando != null) {
+        pantallaInicial(sesionRestaurando)
+    } else {
+        vm.pantalla
+    }
+    val destinoActual = DestinoRaiz(
+        pantalla = pantallaActual,
+        sesion = sesionVisible,
+        restaurando = restaurando,
+    )
     // Permite que el icono de etapa "vuele" de la tarjeta del Dashboard a la cabecera del Detalle.
     SharedTransitionLayout {
         val sharedScope = this
         AnimatedContent(
-            targetState = vm.pantalla,
+            targetState = destinoActual,
             contentKey = ::claveDestino,
             transitionSpec = { transicionRaiz() },
             label = "navegacion",
         ) { destino ->
-            if (esPestana(destino)) {
-                // El rol se fija al crear el destino: al cerrar sesión la sesión ya es nula
-                // mientras la barra todavía se está yendo.
-                val sesion = remember { vm.sesion }
-                when (sesion) {
-                    is Sesion.DeAdministrador -> AdministracionConFlota(tab = destino, vm = vm)
-                    is Sesion.DeRecepcionista -> RecepcionPestanas(tab = destino, vm = vm)
-                    is Sesion.DeRepartidor -> RepartidorPestanas(tab = destino, vm = vm)
-                    else -> OperarioPestanas(tab = destino, vm = vm, sharedScope = sharedScope, animatedScope = this)
+            if (esPestana(destino.pantalla)) {
+                // El rol se conserva mientras dura la transición de salida al cerrar sesión.
+                var sesionRecordada by remember { mutableStateOf(destino.sesion) }
+                if (destino.sesion != null) sesionRecordada = destino.sesion
+                val sesionActiva = sesionRecordada
+                if (destino.restaurando && sesionActiva != null) {
+                    RestaurandoSesionScaffold(sesionActiva)
+                } else {
+                    when (sesionActiva) {
+                        is Sesion.DeAdministrador -> AdministracionConFlota(tab = destino.pantalla, vm = vm)
+                        is Sesion.DeRecepcionista -> RecepcionPestanas(tab = destino.pantalla, vm = vm)
+                        is Sesion.DeRepartidor -> RepartidorPestanas(tab = destino.pantalla, vm = vm)
+                        else -> OperarioPestanas(
+                            tab = destino.pantalla,
+                            vm = vm,
+                            sharedScope = sharedScope,
+                            animatedScope = this,
+                        )
+                    }
                 }
             } else {
-                DestinoContent(destino = destino, vm = vm, sharedScope = sharedScope, animatedScope = this)
+                DestinoContent(
+                    destino = destino.pantalla,
+                    vm = vm,
+                    sharedScope = sharedScope,
+                    animatedScope = this,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Esqueleto de la pantalla principal del rol recordado mientras se valida la sesión con el
+ * servidor: mantiene la barra de navegación y el encabezado del usuario sin pasar por login.
+ */
+@Composable
+private fun RestaurandoSesionScaffold(sesion: Sesion) {
+    val items = when (sesion) {
+        is Sesion.DeAdministrador -> NavAdmin
+        is Sesion.DeRecepcionista -> NavRecepcion
+        is Sesion.DeRepartidor -> NavRepartidor
+        is Sesion.DeOperario -> NavOperario
+    }
+    val titulo = when (sesion) {
+        is Sesion.DeAdministrador -> "Hola, ${sesion.nombre.substringBefore(' ')}"
+        is Sesion.DeRecepcionista -> "Comandas"
+        is Sesion.DeRepartidor -> "Mi vehículo"
+        is Sesion.DeOperario -> "Mis tareas"
+    }
+    val subtitulo = when (sesion) {
+        is Sesion.DeOperario -> sesion.nombre
+        else -> "Verificando sesión…"
+    }
+    val usarPanel = sesion is Sesion.DeAdministrador || sesion is Sesion.DeRepartidor
+    PestanasScaffold(
+        items = items,
+        tabActual = pantallaInicial(sesion),
+        onSeleccionarTab = {},
+        onEscanearQR = if (sesion is Sesion.DeOperario) ({}) else null,
+        badges = emptyMap(),
+    ) {
+        LargeTitleScreen(title = titulo, subtitle = subtitulo) {
+            item(key = "restaurando-sesion") {
+                if (usarPanel) {
+                    PanelHueso(etiqueta = "Verificando sesión…", modifier = Modifier.readableWidth())
+                } else {
+                    ListaTarjetasHueso(
+                        cantidad = 4,
+                        conProgreso = true,
+                        etiqueta = "Verificando sesión…",
+                        modifier = Modifier.readableWidth(),
+                    )
+                }
             }
         }
     }
 }
 
 /** Login ↔ app: fundido con un leve zoom. Navegación profunda: deslizamiento completo. */
-private fun AnimatedContentTransitionScope<Pantalla>.transicionRaiz(): ContentTransform {
-    val desdeLogin = initialState == Pantalla.Login || targetState == Pantalla.Login
+private fun AnimatedContentTransitionScope<DestinoRaiz>.transicionRaiz(): ContentTransform {
+    val desdeLogin = initialState.pantalla == Pantalla.Login || targetState.pantalla == Pantalla.Login
     if (desdeLogin) {
         return (fadeIn(tween(420, delayMillis = 80)) + scaleIn(tween(420, easing = EntradaEnfatizada), initialScale = 0.96f)) togetherWith
             (fadeOut(tween(200)) + scaleOut(tween(260), targetScale = 1.02f))
     }
-    val haciaAdelante = orden(targetState) >= orden(initialState)
+    val haciaAdelante = orden(targetState.pantalla) >= orden(initialState.pantalla)
     val dir = if (haciaAdelante) 1 else -1
     return (slideInHorizontally(tween(360, easing = EntradaEnfatizada)) { w -> dir * w } + fadeIn(tween(240))) togetherWith
         (slideOutHorizontally(tween(360, easing = EntradaEnfatizada)) { w -> -dir * w / 3 } + fadeOut(tween(240)))
@@ -297,6 +392,7 @@ private fun PestanaOperario(
             DashboardScreen(
                 operario = operario,
                 pedidos = vm.pedidos,
+                cargando = vm.cargando,
                 avisosActivos = vm.avisos,
                 avisosNoLeidos = vm.avisosNoLeidos,
                 onAbrirAvisos = { vm.navegar(Pantalla.Avisos) },
@@ -319,10 +415,7 @@ private fun PestanaOperario(
             onMas = { vm.refrescarAvisos(mas = true) },
         )
         Pantalla.Produccion -> PlantaOperario(vm)
-        Pantalla.Insumos -> {
-            LaunchedEffect(vm.sesion) { vm.inventario.refrescar() }
-            InsumosScreen(inventario = vm.inventario)
-        }
+        Pantalla.Insumos -> InsumosScreen(inventario = vm.inventario)
         Pantalla.Configuracion -> {
             val operario = recordarOperarioActivo(vm.operario)
             Ajustes(vm = vm, nombre = operario.nombre, rol = operario.rol, onCerrarSesion = { vm.cerrarSesion() })
@@ -342,7 +435,7 @@ private fun PlantaOperario(vm: CobreViewModel) {
     remember(sesion) {
         if (sesion != null) produccion.vincularSesion(sesion) else produccion.reiniciar()
     }
-    RefrescoPeriodico(Unit) { produccion.refrescar() }
+    SuscripcionActiva(vm.sesion) { produccion.observar() }
     RefrescarAlSincronizar(vm.sesion) { produccion.refrescar() }
     ProduccionScreen(
         vm = produccion,
@@ -357,21 +450,15 @@ private fun PlantaOperario(vm: CobreViewModel) {
 private fun AdministracionConFlota(tab: Pantalla, vm: CobreViewModel) {
     val vehiculosVm: VehiculosViewModel = viewModel { VehiculosViewModel(repository = FirebaseVehiculosRepository()) }
     val administrador = recordarAdministradorActivo(vm.administrador)
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val cerrarSesion = {
         vehiculosVm.cambiarSesion(false)
         vm.cerrarSesion()
     }
-    LaunchedEffect(vm.sesion, lifecycle) {
+    remember(vm.sesion) {
         vehiculosVm.cambiarSesion(vm.administrador != null)
-        if (vm.administrador != null) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (true) {
-                    vehiculosVm.refrescarFlota()
-                    kotlinx.coroutines.delay(30_000)
-                }
-            }
-        }
+    }
+    SuscripcionActiva(vm.sesion) {
+        if (vm.administrador != null) vehiculosVm.observarFlota()
     }
     RefrescarAlSincronizar(vm.sesion) {
         if (vm.administrador != null) vehiculosVm.refrescarFlota()
@@ -548,16 +635,14 @@ private fun AvisoInformativoOperacion(vm: CobreViewModel) {
     }
 }
 
-/** Sincroniza periódicamente avisos e inventario mientras la app está visible para un operario. */
+/** Mantiene suscritos en tiempo real avisos e inventario mientras la app está visible para un operario. */
 @Composable
 private fun ActualizarAvisosVisibles(vm: CobreViewModel) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(vm.sesion, lifecycle) {
-        if (vm.operario != null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                vm.refrescarAvisos()
-                vm.inventario.refrescar()
-                kotlinx.coroutines.delay(30_000)
+    SuscripcionActiva(vm.sesion) {
+        if (vm.operario != null) {
+            coroutineScope {
+                launch { vm.observarAvisos() }
+                launch { vm.inventario.observar() }
             }
         }
     }
@@ -662,6 +747,9 @@ private fun DetalleDestino(
     val currentPedido = vm.pedido(destino.pedidoId)
     LaunchedEffect(destino.pedidoId) {
         vm.cargarPedido(destino.pedidoId) {}
+    }
+    SuscripcionActiva(vm.sesion to destino.pedidoId) {
+        vm.observarDetalle(destino.pedidoId)
     }
     if (currentPedido == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

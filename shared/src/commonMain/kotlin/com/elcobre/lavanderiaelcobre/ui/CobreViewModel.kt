@@ -7,6 +7,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.CoroutineScope
@@ -104,6 +108,7 @@ class CobreViewModel(
     var errorAvisos by mutableStateOf<String?>(null)
         private set
     private var limiteAvisos = 20
+    private val limiteAvisosFlow = MutableStateFlow(20)
     private var idsAvisosVistos by mutableStateOf<Set<String>>(emptySet())
     private var avisosInicializados = false
     private var idsComandasConocidas = setOf<String>()
@@ -117,6 +122,34 @@ class CobreViewModel(
         idsAvisosVistos = idsAvisosVistos + avisos.map { it.id }
     }
 
+    /** Suscribe los avisos visibles para el operario en tiempo real. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun observarAvisos() {
+        if (operario == null) return
+        val inicio = generacion
+        var esperando = avisos.isEmpty()
+        if (esperando) cargandoAvisos = true
+        try {
+            limiteAvisosFlow.flatMapLatest { limite ->
+                avisosRepository.observar(0, limite).map { it to limite }
+            }.collect { (resultado, limite) ->
+                if (inicio != generacion) return@collect
+                aplicarResultadoAvisos(resultado.avisos, resultado.total, limite, mas = limite > limiteAvisos)
+                errorAvisos = null
+                if (esperando) {
+                    esperando = false
+                    cargandoAvisos = false
+                }
+            }
+        } catch (error: OperacionComandaException) {
+            if (inicio == generacion) {
+                errorAvisos = error.message ?: "No se pudieron cargar los avisos. Intenta nuevamente."
+            }
+        } finally {
+            if (esperando && inicio == generacion) cargandoAvisos = false
+        }
+    }
+
     /**
      * Consulta los avisos del equipo desde el repositorio. Con [mas] amplía el límite paginado
      * en bloques de 20 elementos; ignora llamadas duplicadas o sin sesión de operario.
@@ -126,6 +159,7 @@ class CobreViewModel(
         if (mas && avisos.size >= totalAvisos) return
         val inicio = generacion
         val limite = if (mas) limiteAvisos + 20 else limiteAvisos
+        if (mas) limiteAvisosFlow.value = limite
         cargandoAvisos = true
         errorAvisos = null
         scope.launch {
@@ -159,6 +193,7 @@ class CobreViewModel(
         avisos = emptyList()
         totalAvisos = 0
         limiteAvisos = 20
+        limiteAvisosFlow.value = 20
         cargandoAvisos = false
         errorAvisos = null
         idsAvisosVistos = emptySet()
@@ -168,6 +203,14 @@ class CobreViewModel(
 
     /** Sesión autenticada actual; `null` cuando no hay usuario autenticado. */
     var sesion by mutableStateOf<Sesion?>(null)
+        private set
+
+    /**
+     * Sesión preliminar leída de [SesionPersistente] mientras se revalida con el servidor al
+     * abrir la app. Permite mostrar la vista principal del rol con skeleton en vez de pasar por
+     * [Pantalla.Login]; se limpia al confirmar, cancelar o rechazar la sesión.
+     */
+    var sesionRestaurando by mutableStateOf<Sesion?>(null)
         private set
 
     /** Código QR capturado antes de iniciar sesión; se procesa automáticamente al autenticarse. */
@@ -257,11 +300,13 @@ class CobreViewModel(
     fun restaurarSesionSiExiste() {
         val guardada = SesionPersistente.obtener(ahoraMs())
         if (guardada == null) {
+            sesionRestaurando = null
             // Sin "Recordarme" (o vencida a los 30 días) no debe quedar un token de Firebase
             // guardado en el dispositivo: la próxima apertura pide la contraseña, como la web.
             if (sesion == null) repository.cerrarSesion()
             return
         }
+        sesionRestaurando = sesionParaRol(guardada.rol, guardada.nombre)
         val inicio = generacion
         scope.launch {
             val perfil = restaurarPerfil()
@@ -274,6 +319,7 @@ class CobreViewModel(
                 return@launch
             }
             if (entrarSinConexion(perfil, guardada)) return@launch
+            sesionRestaurando = null
             errorOperacion = when (perfil) {
                 is PerfilResultado.Error -> perfil.mensaje
                 is PerfilResultado.Exito -> "Tu cuenta no tiene acceso a la app móvil."
@@ -339,7 +385,10 @@ class CobreViewModel(
 
     /** Invalida una restauración automática en vuelo cuando el usuario inicia login manual. */
     fun cancelarRestauracion() {
-        if (sesion == null) generacion++
+        if (sesion == null) {
+            sesionRestaurando = null
+            generacion++
+        }
     }
 
     /**
@@ -354,6 +403,7 @@ class CobreViewModel(
         _pedidos.clear()
         idsComandasConocidas = emptySet()
         comandasInicializadas = false
+        sesionRestaurando = null
         sesion = s
         seccionMas = null
         errorOperacion = null
@@ -361,15 +411,8 @@ class CobreViewModel(
         limpiarAvisos()
         inventario.cambiarSesion(s is Sesion.DeOperario)
 
-        val destino = when (s) {
-            is Sesion.DeOperario -> {
-                refrescarComandas()
-                Pantalla.Dashboard
-            }
-            is Sesion.DeAdministrador -> Pantalla.Inicio
-            is Sesion.DeRecepcionista -> Pantalla.Comandas
-            is Sesion.DeRepartidor -> Pantalla.Reparto
-        }
+        if (s is Sesion.DeOperario) refrescarComandas()
+        val destino = pantallaInicial(s)
 
         _backStack.clear()
         _backStack.add(destino)
@@ -433,6 +476,7 @@ class CobreViewModel(
         avisoOperacion = null
         cargando = false
         qrPendiente = null
+        sesionRestaurando = null
         sesion = null
         seccionMas = null
         _backStack.clear()
@@ -461,6 +505,49 @@ class CobreViewModel(
         }
     }
 
+    /** Suscribe en tiempo real las comandas asignadas al operario autenticado. */
+    suspend fun observarComandas() {
+        if (operario == null) return
+        val inicio = generacion
+        var esperando = _pedidos.isEmpty()
+        if (esperando) {
+            operaciones.add("lista-stream")
+            cargando = true
+        }
+        try {
+            repository.observarAsignadas().collect { remotas ->
+                if (inicio != generacion) return@collect
+                aplicarComandasRemotas(remotas)
+                if (esperando) {
+                    esperando = false
+                    operaciones.remove("lista-stream")
+                    cargando = operaciones.isNotEmpty()
+                }
+            }
+        } catch (error: OperacionComandaException) {
+            if (inicio == generacion) errorOperacion = error.message
+        } finally {
+            if (esperando && inicio == generacion) {
+                operaciones.remove("lista-stream")
+                cargando = operaciones.isNotEmpty()
+            }
+        }
+    }
+
+    /** Suscribe en tiempo real el detalle de la comanda abierta en [Pantalla.Detalle]. */
+    suspend fun observarDetalle(id: String) {
+        if (sesion == null) return
+        val inicio = generacion
+        try {
+            repository.observarDetalle(id).collect { desdeNube ->
+                if (inicio != generacion) return@collect
+                desdeNube?.let(::actualizarPedido)
+            }
+        } catch (error: OperacionComandaException) {
+            if (inicio == generacion && pedido(id) == null) errorOperacion = error.message
+        }
+    }
+
     /**
      * Recarga las comandas asignadas al operario. Compara [revision] para descartar respuestas
      * antiguas si hubo una mutación intermedia, notifica comandas recién asignadas y conserva en
@@ -469,19 +556,21 @@ class CobreViewModel(
     fun refrescarComandas() = ejecutar("lista") {
         val antes = revision
         val remotas = repository.asignadas()
-        if (antes == revision) {
-            if (comandasInicializadas) {
-                remotas.firstOrNull { it.id !in idsComandasConocidas && !it.esFinal }?.let { nueva ->
-                    notificarEventoPlanta("Nueva comanda asignada", "${nueva.comanda} · ${nueva.cliente}")
-                }
+        if (antes == revision) aplicarComandasRemotas(remotas)
+    }
+
+    private fun aplicarComandasRemotas(remotas: List<Pedido>) {
+        if (comandasInicializadas) {
+            remotas.firstOrNull { it.id !in idsComandasConocidas && !it.esFinal }?.let { nueva ->
+                notificarEventoPlanta("Nueva comanda asignada", "${nueva.comanda} · ${nueva.cliente}")
             }
-            idsComandasConocidas = remotas.map { it.id }.toSet()
-            comandasInicializadas = true
-            val abierto = (pantalla as? Pantalla.Detalle)?.pedidoId?.let(::pedido)
-            _pedidos.clear()
-            _pedidos.addAll(remotas)
-            if (abierto != null && remotas.none { it.id == abierto.id }) _pedidos.add(abierto)
         }
+        idsComandasConocidas = remotas.map { it.id }.toSet()
+        comandasInicializadas = true
+        val abierto = (pantalla as? Pantalla.Detalle)?.pedidoId?.let(::pedido)
+        _pedidos.clear()
+        _pedidos.addAll(remotas)
+        if (abierto != null && remotas.none { it.id == abierto.id }) _pedidos.add(abierto)
     }
 
     /** Busca una comanda por número visible en el servidor y la agrega/actualiza en [_pedidos]. */

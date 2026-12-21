@@ -35,6 +35,8 @@ import com.google.firebase.dataconnect.DataConnectException
 import com.google.firebase.dataconnect.QueryRef
 import java.util.Date
 import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.tasks.await
 
 /** Implementación Android de [AdministracionRepository] respaldada por Firebase Data Connect. */
@@ -311,6 +313,159 @@ private class FirebaseAdministracionRepository : AdministracionRepository {
             descripcion = etapa.descripcion?.trim()?.ifEmpty { null }
             tiempoEstimadoMin = etapa.tiempoEstimadoMin
         }
+    }
+
+    override fun observarResumenPanel(): Flow<ResumenPanel> = suscribirConsulta(
+        crearRef = { dc.getPanelProduccion.ref { limit = 100; offset = 0 } },
+    ) { data ->
+        val comandas = data.comandas.map { it.aGestion() }
+        val ahora = System.currentTimeMillis()
+        ResumenPanel(
+            pendientes = data.pendientes.firstOrNull()?._count ?: 0,
+            enProceso = data.enProceso.firstOrNull()?._count ?: 0,
+            listas = data.listas.firstOrNull()?._count ?: 0,
+            conIncidencias = comandas.count { it.incidenciasAbiertas > 0 },
+            conAtraso = comandas.count { minutosAtraso(it, ahora) > 0 },
+            recientes = comandas,
+        )
+    }
+
+    override fun observarUsuarios(): Flow<List<UsuarioGestion>> = suscribirConsulta(
+        crearRef = { dc.getUsuarios.ref() },
+    ) { data ->
+        data.usuarios.map {
+            UsuarioGestion(
+                id = it.id, nombre = it.nombre, apellido = it.apellido, email = it.email, rut = it.rut,
+                telefono = it.telefono, activo = it.activo, rol = RolRef(it.rol.id.toString(), it.rol.nombre),
+                creadoEn = fechaCorta(it.creadoEn),
+            )
+        }
+    }
+
+    override fun observarStock(): Flow<List<InsumoInventario>> = suscribirConsulta(
+        crearRef = { dc.getStockInventario.ref() },
+    ) { data ->
+        data.insumos.map {
+            InsumoInventario(
+                it.id.toString(), it.codigoQr.toString(), it.nombre, it.unidadMedida,
+                it.stockActual, it.stockMinimo, it.activo, it.revisionStock,
+            )
+        }
+    }
+
+    override fun observarHistorial(insumoId: String?, offset: Int, limit: Int): Flow<PaginaMovimientos> = suscribirConsulta(
+        crearRef = {
+            dc.getHistorialInventario.ref {
+                if (insumoId != null) this.insumoId = UUID.fromString(insumoId)
+                this.offset = offset
+                this.limit = limit
+            }
+        },
+    ) { data ->
+        PaginaMovimientos(
+            movimientos = data.movimientoInventarios.map {
+                MovimientoInventario(
+                    id = it.id.toString(),
+                    tipo = if (it.tipoMovimiento.value == TipoMovimiento.SALIDA) {
+                        TipoMovimientoInventario.SALIDA
+                    } else {
+                        TipoMovimientoInventario.ENTRADA
+                    },
+                    cantidad = it.cantidad, motivo = it.motivo, fecha = fechaHora(it.fecha),
+                    insumo = it.insumo.nombre, unidad = it.insumo.unidadMedida,
+                    usuario = it.usuario?.let { u -> nombreCompleto(u.nombre, u.apellido) },
+                )
+            },
+            total = data.total.firstOrNull()?._count ?: 0,
+        )
+    }
+
+    override fun observarConteos(estado: String?): Flow<List<ConteoGestion>> = suscribirConsulta(
+        crearRef = {
+            dc.getConteosInventario.ref {
+                if (estado != null) this.estado = EstadoConteoInventario.valueOf(estado)
+                limit = 100
+            }
+        },
+    ) { data ->
+        data.conteoInventarios.map {
+            ConteoGestion(
+                id = it.id.toString(), insumoId = it.insumo.id.toString(), insumo = it.insumo.nombre, unidad = it.insumo.unidadMedida,
+                cantidadContada = it.cantidadContada, stockSistema = it.stockSistema, stockActual = it.insumo.stockActual,
+                revisionConteo = it.revisionStock, revisionActual = it.insumo.revisionStock, estado = it.estado.stringValue,
+                registradoPor = nombreCompleto(it.registradoPor.nombre, it.registradoPor.apellido),
+                creadoEn = fechaHora(it.creadoEn),
+                resueltoPor = it.resueltoPor?.let { r -> nombreCompleto(r.nombre, r.apellido) },
+                motivoResolucion = it.motivoResolucion,
+            )
+        }
+    }
+
+    override fun observarReporte(desdeMs: Long, hastaMs: Long): Flow<ReporteGestion> {
+        val desde = Timestamp(Date(desdeMs))
+        val hasta = Timestamp(Date(hastaMs))
+        val cuentasFlow = suscribirConsulta(
+            crearRef = { dc.getReporteCuentas.ref(desde, hasta) { limit = 500; offset = 0 } },
+        ) { primera ->
+            if (primera.cuentas.size == 500 || primera.prendas.size == 500) {
+                cargarCuentasReporte(desde, hasta)
+            } else {
+                val prendasPorCuenta = primera.prendas
+                    .groupBy { "${it.comanda.cliente.id}|${it.comanda.empresa.orEmpty()}" }
+                    .mapValues { (_, filas) -> filas.sumOf { it.cantidad_sum ?: 0 } }
+                primera.cuentas.groupBy { "${it.cliente.id}|${it.empresa.orEmpty()}" }.map { (clave, grupo) ->
+                    val fila = grupo.first()
+                    val etiqueta = fila.empresa?.takeIf { e -> e.isNotBlank() }?.let { e -> "${fila.cliente.nombre} · $e" }
+                        ?: fila.cliente.nombre
+                    FilaReporte(etiqueta, grupo.sumOf { it._count }, prendasPorCuenta[clave] ?: 0, grupo.sumOf { it.valorTotal_sum ?: 0.0 })
+                }.sortedByDescending { it.monto }
+            }
+        }
+        val serviciosFlow = suscribirConsulta(
+            crearRef = { dc.getReporteServicios.ref(desde, hasta) { limit = 500; offset = 0 } },
+        ) { primera ->
+            if (primera.servicios.size == 500) {
+                cargarServiciosReporte(desde, hasta)
+            } else {
+                primera.servicios.groupBy { it.tipoServicio.id }.map { (_, grupo) ->
+                    FilaReporte(
+                        grupo.first().tipoServicio.nombre,
+                        grupo.sumOf { it.comandaId_count },
+                        grupo.sumOf { it.cantidad_sum ?: 0 },
+                        grupo.sumOf { it.subtotal_sum ?: 0.0 },
+                    )
+                }.sortedByDescending { it.monto }
+            }
+        }
+        val volumenFlow = suscribirConsulta(
+            crearRef = { dc.getReporteVolumen.ref(desde, hasta) { limit = 500; offset = 0 } },
+        ) { primera ->
+            if (primera.comandas.size == 500) {
+                contarCerradasReporte(desde, hasta, desdeMs, hastaMs)
+            } else {
+                primera.comandas.count { comanda ->
+                    val cierre = (comanda.primerCierre.firstOrNull()?.fecha ?: comanda.fechaEntregaReal)?.millis()
+                    cierre != null && cierre in desdeMs until hastaMs
+                }
+            }
+        }
+        return combine(cuentasFlow, serviciosFlow, volumenFlow) { porCuenta, porServicio, cerradas ->
+            ReporteGestion(
+                desde = fechaCorta(desde),
+                hasta = fechaCorta(Timestamp(Date(hastaMs - 1))),
+                porCuenta = porCuenta,
+                porServicio = porServicio,
+                cerradas = cerradas,
+            )
+        }
+    }
+
+    override fun observarEtapas(): Flow<List<EtapaConfig>> = suscribirConsulta(
+        crearRef = { dc.getEtapasProduccion.ref() },
+    ) { data ->
+        data.etapaProduccions.map {
+            EtapaConfig(it.id.toString(), it.nombre, it.orden, it.descripcion, it.tiempoEstimadoMin)
+        }.sortedBy { it.orden }
     }
 }
 

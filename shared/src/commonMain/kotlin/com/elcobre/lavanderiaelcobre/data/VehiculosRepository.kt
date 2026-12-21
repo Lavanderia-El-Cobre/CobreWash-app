@@ -5,6 +5,8 @@ import com.elcobre.lavanderiaelcobre.data.model.ConductorFlota
 import com.elcobre.lavanderiaelcobre.data.model.EstadoCondicionVehiculo
 import com.elcobre.lavanderiaelcobre.data.model.FotoChequeo
 import com.elcobre.lavanderiaelcobre.data.model.Vehiculo
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.Serializable
 
 /** Fotografía instantánea del estado de la flota devuelto por `GetFlotaVehiculos`. */
@@ -69,12 +71,16 @@ interface VehiculosRepository {
 
     /** Deja una salida PROGRAMADA para que el repartidor la inspeccione e inicie (`CrearSalidaVehiculo`). */
     suspend fun programarSalida(vehiculoId: String, repartidorId: String, observaciones: String?): Unit = noDisponible()
+
+    /** Suscripción en tiempo real al estado completo de la flota vehicular. */
+    fun observarFlota(): Flow<EstadoFlotaRemota> = flow { emit(consultarFlota()) }
 }
 
 /** Implementación de [VehiculosRepository] respaldada por las operaciones Firebase de cada plataforma. */
 class FirebaseVehiculosRepository : VehiculosRepository {
     override fun descartarReintentos() = descartarReintentosFlotaFirebase()
     override suspend fun consultarFlota(): EstadoFlotaRemota = consultarFlotaFirebase()
+    override fun observarFlota(): Flow<EstadoFlotaRemota> = observarFlotaFirebase()
     override suspend fun registrarVehiculo(input: NuevoVehiculoInput): String = registrarVehiculoFirebase(input)
     override suspend fun editarVehiculo(input: EditarVehiculoInput) = editarVehiculoFirebase(input)
     override suspend fun registrarSalida(input: SalidaFlotaInput): String = registrarSalidaFirebase(input)
@@ -87,6 +93,7 @@ class FirebaseVehiculosRepository : VehiculosRepository {
 internal expect suspend fun programarSalidaFirebase(vehiculoId: String, repartidorId: String, observaciones: String?)
 
 internal expect suspend fun consultarFlotaFirebase(): EstadoFlotaRemota
+internal expect fun observarFlotaFirebase(): Flow<EstadoFlotaRemota>
 internal expect fun descartarReintentosFlotaFirebase()
 internal expect suspend fun registrarVehiculoFirebase(input: NuevoVehiculoInput): String
 internal expect suspend fun editarVehiculoFirebase(input: EditarVehiculoInput)

@@ -30,6 +30,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 import com.elcobre.lavanderiaelcobre.data.offline.CacheLectura
+import kotlinx.coroutines.flow.Flow
 
 /** Implementación Android de [RepartoRepository] sobre Data Connect, caché de lectura y cola offline. */
 actual fun crearRepartoRepository(): RepartoRepository = FirebaseRepartoRepository()
@@ -131,6 +132,7 @@ internal actual suspend fun programarSalidaFirebase(vehiculoId: String, repartid
  * administración (`registrarSalidaFirebase`/`registrarRetornoFirebase`): ids generados
  * en el dispositivo y consulta previa, así un reintento no duplica el movimiento.
  */
+@Suppress("TooManyFunctions")
 private class FirebaseRepartoRepository : RepartoRepository {
     private val dc get() = ExampleConnector.instance
     private val inspeccionesPendientes = ConcurrentHashMap<String, String>()
@@ -145,6 +147,12 @@ private class FirebaseRepartoRepository : RepartoRepository {
             dc.getPanelRepartidor.ref { limit = 30 }.execute(SERVIDOR).data.aPanel(FirebaseAuth.getInstance().currentUser?.uid)
         }
     }
+
+    override fun observarPanel(): Flow<PanelReparto> = suscribirConCache(
+        clave = "panel-reparto",
+        serializador = PanelReparto.serializer(),
+        crearRef = { dc.getPanelRepartidor.ref { limit = 30 } },
+    ) { data -> data.aPanel(FirebaseAuth.getInstance().currentUser?.uid) }
 
     override suspend fun registrarSalida(input: SalidaFlotaInput): String {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: throw OperacionComandaException("Inicia sesión nuevamente.")
@@ -183,6 +191,20 @@ private class FirebaseRepartoRepository : RepartoRepository {
     private val numeros = ConcurrentHashMap<String, String>()
 
     override suspend fun entregas(): EntregasReparto = CacheLectura.leer("entregas", EntregasReparto.serializer()) { entregasRemotas() }
+
+    override fun observarEntregas(): Flow<EntregasReparto> = suscribirConCache(
+        clave = "entregas",
+        serializador = EntregasReparto.serializer(),
+        crearRef = { dc.getComandasParaEntrega.ref { limit = 50 } },
+    ) { data ->
+        data.comandas.forEach { numeros[it.id.toString()] = it.numeroComanda }
+        EntregasReparto(
+            comandas = data.comandas.map { it.aEntrega() },
+            misEntregas = data.misEntregas.map {
+                EntregaRegistrada(it.id.toString(), fechaHora(it.fecha), it.motivo, it.comanda.numeroComanda, it.comanda.cliente.nombre)
+            },
+        )
+    }
 
     private suspend fun entregasRemotas(): EntregasReparto = solicitud {
         val data = dc.getComandasParaEntrega.ref { limit = 50 }.execute(SERVIDOR).data

@@ -13,6 +13,8 @@ import com.elcobre.lavanderiaelcobre.data.model.ResumenPanel
 import com.elcobre.lavanderiaelcobre.data.model.RolRef
 import com.elcobre.lavanderiaelcobre.data.model.TipoMovimientoInventario
 import com.elcobre.lavanderiaelcobre.data.model.UsuarioGestion
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 /**
  * Bandeja de cotizaciones (admin y recepción) y comunicación interna (avisos).
@@ -31,6 +33,18 @@ interface ComunicacionRepository {
 
     /** Publica un nuevo aviso dirigido a todo el equipo o a un rol específico. */
     suspend fun publicarAviso(input: NuevoAvisoInput): Unit = noDisponible()
+
+    /** Suscripción en tiempo real a solicitudes de cotización. */
+    fun observarSolicitudes(estado: EstadoSolicitud?, offset: Int, limit: Int): Flow<PaginaSolicitudes> =
+        flow { emit(solicitudes(estado, offset, limit)) }
+
+    /** Suscripción en tiempo real a todos los avisos (administración). */
+    fun observarAvisosAdministracion(offset: Int, limit: Int): Flow<PaginaAvisos> =
+        flow { emit(avisosAdministracion(offset, limit)) }
+
+    /** Suscripción en tiempo real a los avisos del equipo indicado. */
+    fun observarAvisosEquipo(rol: String, offset: Int, limit: Int): Flow<PaginaAvisos> =
+        flow { emit(avisosEquipo(rol, offset, limit)) }
 }
 
 /** Datos para editar una cuenta (`ActualizarUsuario`). */
@@ -84,6 +98,28 @@ interface AdministracionRepository {
 
     /** Actualiza los parámetros de una etapa del flujo (nombre, orden y tiempo estimado). */
     suspend fun configurarEtapa(etapa: EtapaConfig): Unit = noDisponible()
+
+    /** Suscripción en tiempo real al panel de producción de administración. */
+    fun observarResumenPanel(): Flow<ResumenPanel> = flow { emit(resumenPanel()) }
+
+    /** Suscripción en tiempo real al listado de usuarios. */
+    fun observarUsuarios(): Flow<List<UsuarioGestion>> = flow { emit(usuarios()) }
+
+    /** Suscripción en tiempo real al catálogo de stock de insumos. */
+    fun observarStock(): Flow<List<InsumoInventario>> = flow { emit(stock()) }
+
+    /** Suscripción en tiempo real al historial paginado de movimientos de inventario. */
+    fun observarHistorial(insumoId: String?, offset: Int, limit: Int): Flow<PaginaMovimientos> =
+        flow { emit(historial(insumoId, offset, limit)) }
+
+    /** Suscripción en tiempo real a los conteos físicos filtrados por estado (o todos). */
+    fun observarConteos(estado: String?): Flow<List<ConteoGestion>> = flow { emit(conteos(estado)) }
+
+    /** Suscripción en tiempo real al reporte del rango seleccionado. */
+    fun observarReporte(desdeMs: Long, hastaMs: Long): Flow<ReporteGestion> = flow { emit(reporte(desdeMs, hastaMs)) }
+
+    /** Suscripción en tiempo real al catálogo de etapas de producción. */
+    fun observarEtapas(): Flow<List<EtapaConfig>> = flow { emit(etapas()) }
 }
 
 /** Cambio de contraseña de la cuenta actual (sección Configuración de la web). */

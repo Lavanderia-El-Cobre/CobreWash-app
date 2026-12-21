@@ -22,8 +22,14 @@ import com.elcobre.lavanderiaelcobre.data.model.pesosPorPrenda
 import com.elcobre.lavanderiaelcobre.data.model.prendasSugeridas
 import com.elcobre.lavanderiaelcobre.data.model.validarEntregaEstimada
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -60,6 +66,8 @@ class ComandasViewModel(
     var conteos by mutableStateOf<Map<EstadoComanda, Int>>(emptyMap())
         private set
     private var limite = PAGINA_COMANDAS
+    private val consultaFlow = MutableStateFlow(FiltroComandas() to PAGINA_COMANDAS)
+    private val detalleIdFlow = MutableStateFlow<String?>(null)
     private var busquedaJob: Job? = null
 
     // Número de consulta monotónico para descartar respuestas que lleguen fuera de orden.
@@ -97,10 +105,36 @@ class ComandasViewModel(
     private var estimacionJob: Job? = null
     private var claveEstimacion: ClaveEstimacion? = null
 
+    /** Suscribe en tiempo real el listado filtrado, catálogos y el detalle abierto. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun observar() = coroutineScope {
+        launch {
+            val flujo = consultaFlow.flatMapLatest { (filtroActual, limiteActual) ->
+                repository.observarComandas(filtroActual, 0, limiteActual)
+            }
+            observarStream(flujo) { pagina ->
+                comandas = pagina.comandas
+                total = pagina.total
+                conteos = pagina.conteos
+            }
+        }
+        launch {
+            repository.observarCatalogos().catch { }.collect { catalogos = it }
+        }
+        launch {
+            detalleIdFlow.flatMapLatest { id ->
+                if (id == null) emptyFlow() else repository.observarDetalle(id).catch { }
+            }.collect { recibido ->
+                if (recibido != null && detalleIdFlow.value == recibido.id) detalle = recibido
+            }
+        }
+    }
+
     /** Consulta la página de comandas según [filtro]; con [mas] amplía el límite en una página. */
     fun refrescar(mas: Boolean = false) {
         if (mas && (cargando || !hayMas)) return
         if (mas) limite += PAGINA_COMANDAS
+        consultaFlow.value = filtro to limite
         val solicitud = ++consulta
         val filtroActual = filtro
         val limiteActual = limite
@@ -143,6 +177,7 @@ class ComandasViewModel(
     /** Muestra de inmediato la versión en caché del listado y solicita el detalle completo al servidor. */
     fun abrirDetalle(id: String) {
         val solicitud = ++consultaDetalle
+        detalleIdFlow.value = id
         detalle = comandas.firstOrNull { it.id == id }
         cargandoDetalle = true
         cargar {
@@ -176,6 +211,7 @@ class ComandasViewModel(
 
     fun cerrarDetalle() {
         consultaDetalle++
+        detalleIdFlow.value = null
         cargandoDetalle = false
         detalle = null
     }
@@ -482,6 +518,8 @@ class ComandasViewModel(
         total = 0
         conteos = emptyMap()
         limite = PAGINA_COMANDAS
+        consultaFlow.value = FiltroComandas() to PAGINA_COMANDAS
+        detalleIdFlow.value = null
         detalle = null
         formulario = null
         edicion = null

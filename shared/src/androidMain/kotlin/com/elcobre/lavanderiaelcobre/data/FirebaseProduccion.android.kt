@@ -18,6 +18,8 @@ import com.elcobre.lavanderiaelcobre.dataconnect.instance
 import com.elcobre.lavanderiaelcobre.dataconnect.ref
 import com.google.firebase.dataconnect.QueryRef
 import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 
 /** Implementación Android de [ProduccionRepository] sobre Data Connect y cola sin conexión. */
 actual fun crearProduccionRepository(): ProduccionRepository = FirebaseProduccionRepository()
@@ -90,6 +92,44 @@ private class FirebaseProduccionRepository : ProduccionRepository {
             total = data.total.firstOrNull()?._count ?: data.comandas.size,
             operarios = data.operarios.map { PersonaRef(it.id, nombreCompleto(it.nombre, it.apellido)) },
         )
+    }
+
+    override fun observarSeguimiento(buscar: String, offset: Int, limit: Int): Flow<PaginaProduccion> {
+        val termino = buscar.trim()
+        val ref = {
+            dc.getSeguimientoProduccion.ref {
+                this.limit = limit
+                this.offset = offset
+                this.buscar = termino
+            }
+        }
+        val mapear: suspend (GetSeguimientoProduccionQuery.Data) -> PaginaProduccion = { data ->
+            PaginaProduccion(
+                comandas = data.comandas.map { it.aGestion() },
+                total = data.total.firstOrNull()?._count ?: data.comandas.size,
+                operarios = data.operarios.map { PersonaRef(it.id, nombreCompleto(it.nombre, it.apellido)) },
+            )
+        }
+        if (termino.isEmpty() && offset == 0) {
+            return suscribirConCache("produccion-planta", PaginaProduccion.serializer(), ref, mapear)
+        }
+        return suscribirConsulta(ref, mapear).catch { error ->
+            val falla = error as? OperacionComandaException ?: throw error
+            if (!CacheLectura.esErrorSinConexion(falla)) throw falla
+            val guardada = CacheLectura.leerGuardado("produccion-planta", PaginaProduccion.serializer()) ?: throw falla
+            val filtradas = guardada.comandas.filter {
+                termino.isEmpty() ||
+                    it.numero.contains(termino, ignoreCase = true) ||
+                    it.cliente.nombre.contains(termino, ignoreCase = true)
+            }
+            emit(
+                PaginaProduccion(
+                    comandas = filtradas.drop(offset).take(limit),
+                    total = filtradas.size,
+                    operarios = guardada.operarios,
+                ),
+            )
+        }
     }
 
     override suspend fun completarEtapa(comanda: ComandaGestion) {

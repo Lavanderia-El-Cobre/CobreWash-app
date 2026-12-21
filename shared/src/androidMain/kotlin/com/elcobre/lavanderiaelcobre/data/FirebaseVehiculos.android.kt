@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.elcobre.lavanderiaelcobre.data
 
 import com.elcobre.lavanderiaelcobre.data.model.ChequeoVehiculo
@@ -27,6 +29,7 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.Flow
 
 private const val MAX_FOTOS_INSPECCION = 20
 
@@ -90,25 +93,7 @@ private fun mapearSalidaAChequeo(
     )
 }
 
-/**
- * Consulta vehículos, conductores y salidas de flota paginando de a 200 registros (`SERVER_ONLY`).
- * Excluye salidas canceladas y calcula el odómetro actual de cada vehículo a partir del
- * mayor kilometraje registrado en sus inspecciones vigentes.
- */
-internal actual suspend fun consultarFlotaFirebase(): EstadoFlotaRemota =
-    CacheLectura.leer("flota-admin", EstadoFlotaRemota.serializer()) {
-        solicitud {
-    var data: GetFlotaVehiculosQuery.Data? = null
-    val salidas = mutableListOf<GetFlotaVehiculosQuery.Data.SalidasItem>()
-    var offset = 0
-    do {
-        val pagina = ExampleConnector.instance.getFlotaVehiculos.ref { limit = 200; this.offset = offset }
-            .execute(QueryRef.FetchPolicy.SERVER_ONLY).data
-        data = pagina
-        salidas.addAll(pagina.salidas)
-        offset += pagina.salidas.size
-    } while (pagina.salidas.size == 200)
-    val completa = requireNotNull(data).copy(salidas = salidas.distinctBy { it.id })
+private fun mapearFlotaCompleta(completa: GetFlotaVehiculosQuery.Data): EstadoFlotaRemota {
     val zona = TimeZone.getTimeZone("America/Santiago")
     val locale = Locale.forLanguageTag("es-CL")
     val formatoFecha = SimpleDateFormat("dd/MM/yyyy", locale).apply { timeZone = zona }
@@ -149,13 +134,47 @@ internal actual suspend fun consultarFlotaFirebase(): EstadoFlotaRemota =
             )
         }
 
-    EstadoFlotaRemota(
+    return EstadoFlotaRemota(
         vehiculos = vehiculos,
         conductores = conductores,
         chequeos = salidasVigentes.map { mapearSalidaAChequeo(it, formatoFecha, formatoHora) },
     )
+}
+
+private suspend fun completarPaginasFlota(primera: GetFlotaVehiculosQuery.Data): EstadoFlotaRemota {
+    if (primera.salidas.size < 200) return mapearFlotaCompleta(primera)
+    val salidas = primera.salidas.toMutableList()
+    var offset = primera.salidas.size
+    do {
+        val pagina = ExampleConnector.instance.getFlotaVehiculos.ref { limit = 200; this.offset = offset }
+            .execute(QueryRef.FetchPolicy.SERVER_ONLY).data
+        salidas.addAll(pagina.salidas)
+        offset += pagina.salidas.size
+    } while (pagina.salidas.size == 200)
+    return mapearFlotaCompleta(primera.copy(salidas = salidas.distinctBy { it.id }))
+}
+
+/**
+ * Consulta vehículos, conductores y salidas de flota paginando de a 200 registros (`SERVER_ONLY`).
+ * Excluye salidas canceladas y calcula el odómetro actual de cada vehículo a partir del
+ * mayor kilometraje registrado en sus inspecciones vigentes.
+ */
+internal actual suspend fun consultarFlotaFirebase(): EstadoFlotaRemota =
+    CacheLectura.leer("flota-admin", EstadoFlotaRemota.serializer()) {
+        solicitud {
+            val primera = ExampleConnector.instance.getFlotaVehiculos.ref { limit = 200; offset = 0 }
+                .execute(QueryRef.FetchPolicy.SERVER_ONLY).data
+            completarPaginasFlota(primera)
         }
     }
+
+/** Suscripción en tiempo real a la flota administrativa, completando páginas extra y manteniendo caché offline. */
+internal actual fun observarFlotaFirebase(): Flow<EstadoFlotaRemota> = suscribirConCache(
+    clave = "flota-admin",
+    serializador = EstadoFlotaRemota.serializer(),
+    crearRef = { ExampleConnector.instance.getFlotaVehiculos.ref { limit = 200; offset = 0 } },
+    mapear = ::completarPaginasFlota,
+)
 
 /** Normaliza patente chilena, marca y modelo antes de registrar un vehículo en Data Connect. */
 internal actual suspend fun registrarVehiculoFirebase(input: NuevoVehiculoInput): String = solicitud {

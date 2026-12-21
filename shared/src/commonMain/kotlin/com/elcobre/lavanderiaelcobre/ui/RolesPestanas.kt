@@ -2,6 +2,7 @@ package com.elcobre.lavanderiaelcobre.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -14,6 +15,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.elcobre.lavanderiaelcobre.data.OperacionComandaException
 import com.elcobre.lavanderiaelcobre.data.crearCuentaRepository
+import com.elcobre.lavanderiaelcobre.data.offline.AccionesSinConexion
 import com.elcobre.lavanderiaelcobre.ui.gestion.AvisosEquipoViewModel
 import com.elcobre.lavanderiaelcobre.ui.gestion.ClientesViewModel
 import com.elcobre.lavanderiaelcobre.ui.gestion.ComandasViewModel
@@ -46,24 +48,21 @@ import com.elcobre.lavanderiaelcobre.ui.screens.produccion.PermisosProduccion
 import com.elcobre.lavanderiaelcobre.ui.screens.produccion.ProduccionScreen
 import com.elcobre.lavanderiaelcobre.ui.screens.reparto.EntregasScreen
 import com.elcobre.lavanderiaelcobre.ui.screens.reparto.RepartoScreen
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val REFRESCO_MS = 30_000L
-
 /**
- * Refresca [accion] al mostrarse y luego cada 30 s mientras la app está visible, como
- * el refresco silencioso de la web. Se reinicia al cambiar [clave] (p. ej. de pestaña).
+ * Mantiene activa la suscripción en tiempo real [accion] mientras la pantalla está visible
+ * (`STARTED`) y la reinicia al cambiar [clave] (p. ej. de pestaña o sesión) o al reconectarse.
  */
 @Composable
-internal fun RefrescoPeriodico(clave: Any?, accion: () -> Unit) {
+internal fun SuscripcionActiva(clave: Any?, accion: suspend () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(clave, lifecycle) {
+    val conectado by AccionesSinConexion.conectado.collectAsState()
+    LaunchedEffect(clave, conectado, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                accion()
-                delay(REFRESCO_MS)
-            }
+            accion()
         }
     }
 }
@@ -132,8 +131,15 @@ internal fun RecepcionPestanas(tab: Pantalla, vm: CobreViewModel) {
     val rol = remember { vm.sesion?.rolVisible ?: "Recepción" }
     val ahora = rememberAhora()
 
-    RefrescoPeriodico(Unit) { m.avisos.refrescar() }
-    RefrescoPeriodico(tab to vm.seccionMas) { m.refrescar(tab, vm.seccionMas) }
+    SuscripcionActiva(vm.sesion) {
+        coroutineScope {
+            launch { m.avisos.observar() }
+            launch { m.incidencias.observar() }
+        }
+    }
+    SuscripcionActiva(Triple(vm.sesion, tab, vm.seccionMas)) {
+        m.observar(tab, vm.seccionMas)
+    }
     LaunchedEffect(tab, m.avisos.avisos) { if (tab == Pantalla.Avisos) m.avisos.marcarLeidos() }
 
     PestanasScaffold(
@@ -178,16 +184,15 @@ private class ModelosRecepcion(
 ) {
     val todos: List<GestionViewModel> get() = listOf(comandas, produccion, clientes, avisos, incidencias, cotizaciones)
 
-    /** Refresca lo visible; las incidencias siempre, porque alimentan la insignia de "Más". */
-    fun refrescar(tab: Pantalla, seccion: SeccionMas?) {
+    /** Suscribe el módulo visible en tiempo real (avisos e incidencias corren en paralelo para las insignias). */
+    suspend fun observar(tab: Pantalla, seccion: SeccionMas?) {
         when (tab) {
-            Pantalla.Comandas -> comandas.refrescar()
-            Pantalla.Produccion -> produccion.refrescar()
-            Pantalla.Clientes -> clientes.refrescar()
+            Pantalla.Comandas -> comandas.observar()
+            Pantalla.Produccion -> produccion.observar()
+            Pantalla.Clientes -> clientes.observar()
+            Pantalla.Mas -> if (seccion == SeccionMas.COTIZACIONES) cotizaciones.observar()
             else -> Unit
         }
-        incidencias.refrescar()
-        if (tab == Pantalla.Mas && seccion == SeccionMas.COTIZACIONES) cotizaciones.refrescar()
     }
 }
 
@@ -226,19 +231,19 @@ private class ModelosAdmin(
         get() = listOf(panel, comandas, stock, produccion, incidencias, clientes, cotizaciones, avisos, usuarios, reportes, etapas)
 
     /**
-     * Refresca la sección activa dentro de "Más". Si [seccion] es `null` (inicio del panel
-     * maestro-detalle), refresca producción por defecto; ajustes es puramente local.
+     * Suscribe en tiempo real la sección activa dentro de "Más". Si [seccion] es `null` (inicio del panel
+     * maestro-detalle), suscribe producción por defecto; ajustes es puramente local.
      */
-    fun refrescarSeccion(seccion: SeccionMas?) {
+    suspend fun observarSeccion(seccion: SeccionMas?) {
         when (seccion) {
-            SeccionMas.PRODUCCION, null -> produccion.refrescar()
-            SeccionMas.INCIDENCIAS -> incidencias.refrescar()
-            SeccionMas.CLIENTES -> clientes.refrescar()
-            SeccionMas.COTIZACIONES -> cotizaciones.refrescar()
-            SeccionMas.AVISOS -> avisos.refrescar()
-            SeccionMas.USUARIOS -> usuarios.refrescar()
-            SeccionMas.REPORTES -> reportes.refrescar()
-            SeccionMas.ETAPAS -> etapas.refrescar()
+            SeccionMas.PRODUCCION, null -> produccion.observar()
+            SeccionMas.INCIDENCIAS -> incidencias.observar()
+            SeccionMas.CLIENTES -> clientes.observar()
+            SeccionMas.COTIZACIONES -> cotizaciones.observar()
+            SeccionMas.AVISOS -> avisos.observar()
+            SeccionMas.USUARIOS -> usuarios.observar()
+            SeccionMas.REPORTES -> reportes.observar()
+            SeccionMas.ETAPAS -> etapas.observar()
             SeccionMas.AJUSTES -> Unit
         }
     }
@@ -273,12 +278,12 @@ internal fun AdminPestanas(tab: Pantalla, vm: CobreViewModel, flota: @Composable
     val ahora = rememberAhora()
     var publicando by remember { mutableStateOf(false) }
 
-    RefrescoPeriodico(Unit) { m.stock.refrescar() }
-    RefrescoPeriodico(tab to vm.seccionMas) {
+    SuscripcionActiva(vm.sesion) { m.stock.observar() }
+    SuscripcionActiva(Triple(vm.sesion, tab, vm.seccionMas)) {
         when (tab) {
-            Pantalla.Inicio -> m.panel.refrescar()
-            Pantalla.Comandas -> m.comandas.refrescar()
-            Pantalla.Mas -> m.refrescarSeccion(vm.seccionMas)
+            Pantalla.Inicio -> m.panel.observar()
+            Pantalla.Comandas -> m.comandas.observar()
+            Pantalla.Mas -> m.observarSeccion(vm.seccionMas)
             else -> Unit
         }
     }
@@ -357,12 +362,11 @@ internal fun RepartidorPestanas(tab: Pantalla, vm: CobreViewModel) {
     val entregas: EntregasViewModel = viewModel { EntregasViewModel() }
     val avisos: AvisosEquipoViewModel = viewModel(key = "avisos-$rolEquipo") { AvisosEquipoViewModel(rolEquipo = rolEquipo) }
     ReiniciarAlCambiarSesion(vm, listOf(reparto, entregas, avisos))
-    RefrescoPeriodico(Unit) { avisos.refrescar() }
-    RefrescoPeriodico(tab) {
-        when (tab) {
-            Pantalla.Reparto -> reparto.refrescar()
-            Pantalla.Entregas -> entregas.refrescar()
-            else -> Unit
+    SuscripcionActiva(vm.sesion) {
+        coroutineScope {
+            launch { avisos.observar() }
+            launch { reparto.observar() }
+            launch { entregas.observar() }
         }
     }
     RefrescarAlSincronizar(vm.sesion) {
