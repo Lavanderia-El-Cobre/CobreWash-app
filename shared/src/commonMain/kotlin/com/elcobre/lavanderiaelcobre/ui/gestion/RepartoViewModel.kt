@@ -55,6 +55,9 @@ class RepartoViewModel(
     val historial: List<SalidaReparto> get() = panel.historial
     val kilometrosRecorridos: Int get() = panel.salidas.sumOf { it.kilometrosRecorridos ?: 0 }
 
+    /** Suscribe en tiempo real el panel de vehículos y salidas del repartidor. */
+    suspend fun observar() = observarStream(repository.observarPanel()) { panel = it }
+
     fun refrescar() = cargar { panel = repository.panel() }
 
     /** Kilometraje mínimo de una salida programada: el mayor registrado para su vehículo. */
@@ -160,6 +163,9 @@ class EntregasViewModel(
 
     val comandas: List<ComandaEntrega> get() = filtrarComandasEntrega(datos.comandas, busqueda)
     val conProblemas: Int get() = datos.comandas.count { it.problemasAbiertos.isNotEmpty() }
+
+    /** Suscribe en tiempo real las comandas listas para entrega del repartidor. */
+    suspend fun observar() = observarStream(repository.observarEntregas()) { datos = it }
 
     fun refrescar() = cargar { datos = repository.entregas() }
 

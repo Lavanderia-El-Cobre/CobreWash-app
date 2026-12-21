@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.elcobre.lavanderiaelcobre.data
 
 import com.elcobre.lavanderiaelcobre.data.model.Pedido
@@ -21,6 +23,8 @@ import com.google.firebase.dataconnect.QueryRef
 import java.util.UUID
 import java.text.SimpleDateFormat
 import java.util.Locale
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.builtins.ListSerializer
 
 /** Busca una comanda operativa por su UUID de QR y carga su detalle completo desde el servidor. */
 actual suspend fun buscarComandaPorQrFirebase(codigoQr: String): Pedido? = solicitud {
@@ -67,6 +71,27 @@ actual suspend fun getMisComandasAsignadasFirebase(): List<Pedido> = solicitud {
     resultado.distinctBy { it.id }
 }
 
+/** Suscripción en tiempo real a las comandas asignadas al operario, con caché offline y paginación completa. */
+actual fun observarMisComandasAsignadasFirebase(): Flow<List<Pedido>> = suscribirConCache(
+    clave = "comandas-operario",
+    serializador = ListSerializer(Pedido.serializer()),
+    crearRef = { ExampleConnector.instance.getMisComandasAsignadas.ref { limit = 50; offset = 0 } },
+) { primera ->
+    val resultado = primera.comandas.map(::mapearAsignada).toMutableList()
+    if (primera.comandas.size == 50) {
+        var offset = 50
+        do {
+            val pagina = ExampleConnector.instance.getMisComandasAsignadas.ref {
+                limit = 50
+                this.offset = offset
+            }.execute(QueryRef.FetchPolicy.SERVER_ONLY).data.comandas
+            resultado.addAll(pagina.map(::mapearAsignada))
+            offset += pagina.size
+        } while (pagina.size == 50)
+    }
+    resultado.distinctBy { it.id }
+}
+
 private fun fecha(timestamp: com.google.firebase.Timestamp?): String = timestamp?.let {
     SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("es-CL")).format(it.toDate())
 } ?: "Sin fecha definida"
@@ -84,6 +109,11 @@ actual suspend fun getComandaDetalleFirebase(id: String): Pedido? = solicitud {
     ExampleConnector.instance.getComandaDetalleOperario.ref(UUID.fromString(id))
         .execute(QueryRef.FetchPolicy.SERVER_ONLY).data.comanda?.let(::mapearComanda)
 }
+
+/** Suscripción en tiempo real al detalle operativo de una comanda por su UUID. */
+actual fun observarComandaDetalleFirebase(id: String): Flow<Pedido?> = suscribirConsulta(
+    crearRef = { ExampleConnector.instance.getComandaDetalleOperario.ref(UUID.fromString(id)) },
+) { data -> data.comanda?.let(::mapearComanda) }
 
 private fun mapearComanda(c: GetComandaDetalleOperarioQuery.Data.Comanda): Pedido {
     val etapas = c.comandaEtapas_on_comanda.sortedBy { it.ordenEtapa ?: it.etapa.orden }

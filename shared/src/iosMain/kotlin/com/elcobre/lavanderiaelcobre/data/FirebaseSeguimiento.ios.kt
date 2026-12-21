@@ -1,6 +1,10 @@
+@file:Suppress("TooManyFunctions")
+
 package com.elcobre.lavanderiaelcobre.data
 
 import com.elcobre.lavanderiaelcobre.data.model.Pedido
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 // Implementaciones provisionales de seguimiento en iOS mientras Firebase Data Connect siga siendo
 // exclusivo de Android: las consultas pasivas devuelven resultados vacíos para no bloquear la UI,
@@ -21,8 +25,12 @@ actual suspend fun getComandaDetalleFirebase(id: String): Pedido? {
     return null
 }
 
+actual fun observarComandaDetalleFirebase(id: String): Flow<Pedido?> = flow { emit(getComandaDetalleFirebase(id)) }
+
 /** Stub de iOS: devuelve una lista vacía mientras no exista integración de seguimiento en iOS. */
 actual suspend fun getMisComandasAsignadasFirebase(): List<Pedido> = emptyList()
+
+actual fun observarMisComandasAsignadasFirebase(): Flow<List<Pedido>> = flow { emit(getMisComandasAsignadasFirebase()) }
 
 /** Stub de iOS: rechaza la autoasignación porque requiere escritura en Firebase Data Connect. */
 actual suspend fun autoAsignarComandaFirebase(comandaId: String): Unit =

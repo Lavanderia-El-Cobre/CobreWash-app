@@ -1,5 +1,7 @@
 package com.elcobre.lavanderiaelcobre.ui
 
+import com.elcobre.lavanderiaelcobre.data.model.Sesion
+
 /**
  * Destinos de navegación de la aplicación.
  *
@@ -40,6 +42,14 @@ internal fun orden(p: Pantalla): Int = when (p) {
     Pantalla.Escaner -> 2
     is Pantalla.Detalle -> 3
     else -> 1
+}
+
+/** Pestaña principal a la que aterriza cada rol al iniciar o restaurar una sesión. */
+internal fun pantallaInicial(s: Sesion): Pantalla = when (s) {
+    is Sesion.DeOperario -> Pantalla.Dashboard
+    is Sesion.DeAdministrador -> Pantalla.Inicio
+    is Sesion.DeRecepcionista -> Pantalla.Comandas
+    is Sesion.DeRepartidor -> Pantalla.Reparto
 }
 
 /**

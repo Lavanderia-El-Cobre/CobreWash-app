@@ -84,6 +84,7 @@ import com.elcobre.lavanderiaelcobre.ui.components.GlassSheet
 import com.elcobre.lavanderiaelcobre.ui.components.GlassStack
 import com.elcobre.lavanderiaelcobre.ui.components.HistorialCard
 import com.elcobre.lavanderiaelcobre.ui.components.LargeTitle
+import com.elcobre.lavanderiaelcobre.ui.components.ListaTarjetasHueso
 import com.elcobre.lavanderiaelcobre.ui.components.LocalShellPadding
 import com.elcobre.lavanderiaelcobre.ui.components.SectionLabel
 import com.elcobre.lavanderiaelcobre.ui.components.StageProgress
@@ -130,6 +131,7 @@ fun DashboardScreen(
     onAlerta: (String, TipoAlerta, String) -> Unit = { _, _, _ -> },
     onResolverAlerta: (String) -> Unit = {},
     onCerrarSesion: () -> Unit,
+    cargando: Boolean = false,
     mostrarTopBar: Boolean = true,
     avisosActivos: List<Aviso> = emptyList(),
     avisosNoLeidos: Int = 0,
@@ -174,6 +176,7 @@ fun DashboardScreen(
                         espacioInferior = espacioNav,
                         pedidos = pedidos,
                         visibles = visibles,
+                        cargando = cargando,
                         avisosActivos = avisosActivos,
                         avisosNoLeidos = avisosNoLeidos,
                         onAbrirAvisos = onAbrirAvisos,
@@ -199,6 +202,7 @@ fun DashboardScreen(
                         operario = operario,
                         pedidos = pedidos,
                         visibles = visibles,
+                        cargando = cargando,
                         avisosActivos = avisosActivos,
                         avisosNoLeidos = avisosNoLeidos,
                         onAbrirAvisos = onAbrirAvisos,
@@ -243,6 +247,7 @@ private fun TabletMasterDetailLayout(
     espacioInferior: Dp,
     pedidos: List<Pedido>,
     visibles: List<Pedido>,
+    cargando: Boolean,
     avisosActivos: List<Aviso>,
     avisosNoLeidos: Int,
     onAbrirAvisos: () -> Unit,
@@ -308,6 +313,7 @@ private fun TabletMasterDetailLayout(
                     }
                 },
                 visibles = visibles,
+                cargando = cargando && pedidos.isEmpty(),
                 expandidoId = null,
                 seleccionadoId = pedidoSeleccionadoId,
                 onToggleExpand = {},
@@ -348,6 +354,7 @@ private fun MobileDashboardLayout(
     operario: Operario,
     pedidos: List<Pedido>,
     visibles: List<Pedido>,
+    cargando: Boolean,
     avisosActivos: List<Aviso>,
     avisosNoLeidos: Int,
     onAbrirAvisos: () -> Unit,
@@ -420,6 +427,7 @@ private fun MobileDashboardLayout(
                 }
             },
             visibles = visibles,
+            cargando = cargando && pedidos.isEmpty(),
             expandidoId = expandidoId,
             seleccionadoId = null,
             onToggleExpand = { id ->
@@ -448,6 +456,7 @@ private fun MobileDashboardLayout(
 @Composable
 private fun PedidosListColumn(
     visibles: List<Pedido>,
+    cargando: Boolean = false,
     state: LazyListState = rememberLazyListState(),
     encabezado: LazyListScope.() -> Unit = {},
     extraInferior: Dp = 0.dp,
@@ -470,7 +479,11 @@ private fun PedidosListColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         encabezado()
-        if (visibles.isEmpty()) {
+        if (visibles.isEmpty() && cargando) {
+            item(key = "cargando-pedidos") {
+                ListaTarjetasHueso(cantidad = 4, conProgreso = true, etiqueta = "Cargando tus comandas…")
+            }
+        } else if (visibles.isEmpty()) {
             item {
                 EmptyState(
                     onLimpiar = onLimpiar,

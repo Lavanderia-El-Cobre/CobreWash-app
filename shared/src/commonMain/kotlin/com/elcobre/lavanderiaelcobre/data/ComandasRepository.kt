@@ -4,6 +4,8 @@ import com.elcobre.lavanderiaelcobre.data.model.Pedido
 import com.elcobre.lavanderiaelcobre.data.offline.AccionesSinConexion
 import com.elcobre.lavanderiaelcobre.data.offline.TipoAccion
 import com.elcobre.lavanderiaelcobre.data.offline.CacheLectura
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.builtins.ListSerializer
 
 /** Excepción de operación de dominio con un mensaje legible listo para mostrar en pantalla. */
@@ -13,6 +15,7 @@ open class OperacionComandaException(message: String, cause: Throwable? = null) 
  * Contrato operativo de planta para el rol operario: consulta de comandas asignadas,
  * búsqueda por número o QR, avance de etapas, comentarios y registro/resolución de incidencias.
  */
+@Suppress("TooManyFunctions")
 interface ComandasRepository {
     suspend fun asignadas(): List<Pedido>
     suspend fun detalle(id: String): Pedido?
@@ -32,6 +35,12 @@ interface ComandasRepository {
     suspend fun alertar(id: String, motivo: String, texto: String)
     suspend fun resolver(pedido: Pedido)
     fun cerrarSesion()
+
+    /** Suscripción en tiempo real a las comandas asignadas al operario autenticado. */
+    fun observarAsignadas(): Flow<List<Pedido>> = flow { emit(asignadas()) }
+
+    /** Suscripción en tiempo real al detalle operativo de una comanda. */
+    fun observarDetalle(id: String): Flow<Pedido?> = flow { emit(detalle(id)) }
 }
 
 /**
@@ -40,10 +49,13 @@ interface ComandasRepository {
  * - [avanzar] (con comentario opcional) y [alertar] pasan por [AccionesSinConexion] para encolarse sin perder la hora.
  * - [escanear], [comentar] independiente y [resolver] requieren conexión directa con el servidor.
  */
+@Suppress("TooManyFunctions")
 class FirebaseComandasRepository : ComandasRepository {
     // Sin conexión, el operario sigue viendo sus últimas comandas asignadas.
     override suspend fun asignadas() =
         CacheLectura.leer("comandas-operario", ListSerializer(Pedido.serializer())) { getMisComandasAsignadasFirebase() }
+
+    override fun observarAsignadas(): Flow<List<Pedido>> = observarMisComandasAsignadasFirebase()
 
     override suspend fun detalle(id: String): Pedido? = try {
         getComandaDetalleFirebase(id)
@@ -52,6 +64,8 @@ class FirebaseComandasRepository : ComandasRepository {
         CacheLectura.guardado("comandas-operario", ListSerializer(Pedido.serializer()))
             ?.firstOrNull { it.id == id } ?: throw error
     }
+
+    override fun observarDetalle(id: String): Flow<Pedido?> = observarComandaDetalleFirebase(id)
 
     override suspend fun buscarNumero(numero: String) = buscarNumeroComandaFirebase(numero)
     override suspend fun escanear(codigo: String): Pedido? {

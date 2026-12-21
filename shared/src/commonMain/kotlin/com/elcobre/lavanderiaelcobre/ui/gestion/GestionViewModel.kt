@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.elcobre.lavanderiaelcobre.data.OperacionComandaException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import com.elcobre.lavanderiaelcobre.data.offline.AccionEnColaException
 
@@ -66,6 +67,41 @@ abstract class GestionViewModel(private val scopeOverride: CoroutineScope? = nul
                     lecturas--
                     cargando = lecturas > 0
                 }
+            }
+        }
+    }
+
+    /**
+     * Observa un flujo continuo (Firebase Data Connect Real Time). Mantiene [cargando] activo
+     * hasta la primera emisión o error, limpia [error] con cada dato válido y descarta emisiones
+     * si [generacion] cambió al cerrar o cambiar de sesión.
+     */
+    protected suspend fun <T> observarStream(
+        flujo: Flow<T>,
+        limpiarError: Boolean = true,
+        alRecibir: (T) -> Unit,
+    ) {
+        val inicio = generacion
+        var esperando = true
+        lecturas++
+        cargando = true
+        try {
+            flujo.collect { valor ->
+                if (inicio != generacion) return@collect
+                alRecibir(valor)
+                if (limpiarError) error = null
+                if (esperando) {
+                    esperando = false
+                    lecturas = (lecturas - 1).coerceAtLeast(0)
+                    cargando = lecturas > 0
+                }
+            }
+        } catch (fallo: OperacionComandaException) {
+            if (inicio == generacion) error = fallo.message ?: "No se pudieron cargar los datos."
+        } finally {
+            if (esperando && inicio == generacion) {
+                lecturas = (lecturas - 1).coerceAtLeast(0)
+                cargando = lecturas > 0
             }
         }
     }

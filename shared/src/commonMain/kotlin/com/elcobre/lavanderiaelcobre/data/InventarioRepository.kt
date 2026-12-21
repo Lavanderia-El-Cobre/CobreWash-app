@@ -7,6 +7,8 @@ import com.elcobre.lavanderiaelcobre.data.offline.TipoAccion
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import com.elcobre.lavanderiaelcobre.data.offline.CacheLectura
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.builtins.ListSerializer
 
 /**
@@ -80,6 +82,12 @@ interface InventarioRepository {
     /** Registra un conteo pendiente de aprobación (`RegistrarConteoInventario`). */
     suspend fun registrarConteo(insumo: InsumoInventario, cantidad: Double): Unit =
         throw OperacionComandaException("El registro de conteos no está disponible.")
+
+    /** Suscripción en tiempo real al catálogo de insumos activos. */
+    fun observarCatalogo(): Flow<List<InsumoInventario>> = flow { emit(catalogo()) }
+
+    /** Suscripción en tiempo real a los conteos enviados por el operario autenticado. */
+    fun observarMisConteos(): Flow<List<ConteoFisico>> = flow { emit(misConteos()) }
 }
 
 /**
@@ -90,6 +98,8 @@ class FirebaseInventarioRepository : InventarioRepository {
     override suspend fun catalogo(): List<InsumoInventario> =
         CacheLectura.leer("insumos", ListSerializer(InsumoInventario.serializer())) { catalogoInsumosFirebase() }
 
+    override fun observarCatalogo(): Flow<List<InsumoInventario>> = observarCatalogoInsumosFirebase()
+
     /** Sin conexión, el QR del insumo se resuelve con el último catálogo guardado. */
     override suspend fun porQr(codigo: String): InsumoInventario? = try {
         insumoPorQrFirebase(codigo)
@@ -99,6 +109,7 @@ class FirebaseInventarioRepository : InventarioRepository {
             ?.firstOrNull { it.codigoQr.equals(codigo.trim(), ignoreCase = true) } ?: throw error
     }
     override suspend fun misConteos(): List<ConteoFisico> = misConteosInventarioFirebase()
+    override fun observarMisConteos(): Flow<List<ConteoFisico>> = observarMisConteosInventarioFirebase()
     @OptIn(ExperimentalUuidApi::class)
     override suspend fun registrarConteo(insumo: InsumoInventario, cantidad: Double) = AccionesSinConexion.ejecutar(
         TipoAccion.CONTEO,
@@ -113,6 +124,8 @@ class FirebaseInventarioRepository : InventarioRepository {
 
 /** Puentes `expect`/`actual` por plataforma contra Firebase Data Connect para inventario. */
 internal expect suspend fun catalogoInsumosFirebase(): List<InsumoInventario>
+internal expect fun observarCatalogoInsumosFirebase(): Flow<List<InsumoInventario>>
 internal expect suspend fun insumoPorQrFirebase(codigo: String): InsumoInventario?
 internal expect suspend fun misConteosInventarioFirebase(): List<ConteoFisico>
+internal expect fun observarMisConteosInventarioFirebase(): Flow<List<ConteoFisico>>
 internal expect suspend fun registrarConteoInventarioFirebase(insumoId: String, cantidad: Double, revisionStock: Int)

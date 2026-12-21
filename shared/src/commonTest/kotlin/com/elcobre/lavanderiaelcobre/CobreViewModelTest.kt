@@ -278,9 +278,50 @@ class CobreViewModelTest {
             restaurarPerfil = { pendiente.await() },
         )
         assertNull(vm.sesion)
+        assertTrue(vm.sesionRestaurando is Sesion.DeOperario)
         vm.cancelarRestauracion()
+        assertNull(vm.sesionRestaurando)
         pendiente.complete(PerfilResultado.Exito("Ana", "operario"))
         assertNull(vm.sesion)
+        assertNull(vm.sesionRestaurando)
         assertEquals(Pantalla.Login, vm.pantalla)
+    }
+
+    @Test
+    fun restauracionEnCurso_muestraSesionPreliminarYLuegoActivaLaValidada() {
+        SesionPersistente.guardar(DatosSesionGuardada("admin@cobre.cl", "Benja", "admin"), ahoraMs())
+        val pendiente = kotlinx.coroutines.CompletableDeferred<PerfilResultado?>()
+        val vm = CobreViewModel(
+            FakeComandasRepository(),
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.test.UnconfinedTestDispatcher()),
+            restaurarPerfil = { pendiente.await() },
+        )
+        assertNull(vm.sesion)
+        assertTrue(vm.sesionRestaurando is Sesion.DeAdministrador)
+        assertEquals("Benja", vm.sesionRestaurando?.nombre)
+
+        pendiente.complete(PerfilResultado.Exito("Benja Morales", "admin"))
+        assertNull(vm.sesionRestaurando)
+        assertTrue(vm.sesion is Sesion.DeAdministrador)
+        assertEquals("Benja Morales", vm.administrador?.nombre)
+        assertEquals(Pantalla.Inicio, vm.pantalla)
+    }
+
+    @Test
+    fun restauracionEnCurso_limpiaPreliminarYRegresaALoginAlRechazar() {
+        SesionPersistente.guardar(DatosSesionGuardada("rep@cobre.cl", "Luis", "repartidor"), ahoraMs())
+        val pendiente = kotlinx.coroutines.CompletableDeferred<PerfilResultado?>()
+        val vm = CobreViewModel(
+            FakeComandasRepository(),
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.test.UnconfinedTestDispatcher()),
+            restaurarPerfil = { pendiente.await() },
+        )
+        assertTrue(vm.sesionRestaurando is Sesion.DeRepartidor)
+
+        pendiente.complete(null)
+        assertNull(vm.sesionRestaurando)
+        assertNull(vm.sesion)
+        assertEquals(Pantalla.Login, vm.pantalla)
+        assertNotNull(vm.errorOperacion)
     }
 }

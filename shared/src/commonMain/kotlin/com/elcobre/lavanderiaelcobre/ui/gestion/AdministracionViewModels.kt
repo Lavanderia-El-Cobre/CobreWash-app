@@ -7,6 +7,7 @@ import com.elcobre.lavanderiaelcobre.data.AdministracionRepository
 import com.elcobre.lavanderiaelcobre.data.ComunicacionRepository
 import com.elcobre.lavanderiaelcobre.data.EdicionUsuarioInput
 import com.elcobre.lavanderiaelcobre.data.InsumoInventario
+import com.elcobre.lavanderiaelcobre.data.OperacionComandaException
 import com.elcobre.lavanderiaelcobre.data.crearAdministracionRepository
 import com.elcobre.lavanderiaelcobre.data.crearComunicacionRepository
 import com.elcobre.lavanderiaelcobre.data.model.Aviso
@@ -29,6 +30,11 @@ import com.elcobre.lavanderiaelcobre.data.model.validarInsumo
 import com.elcobre.lavanderiaelcobre.data.model.validarMovimiento
 import com.elcobre.lavanderiaelcobre.data.model.validarNuevoUsuario
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.launch
 
 /**
  * Avisos filtrados por rol. Recepción lee únicamente los dirigidos a su equipo;
@@ -45,6 +51,7 @@ class AvisosEquipoViewModel(
     var total by mutableStateOf(0)
         private set
     private var limite = PAGINA_COMANDAS
+    private val limiteFlow = MutableStateFlow(PAGINA_COMANDAS)
     private var consulta = 0
 
     // Identificadores marcados como leídos en la sesión actual para la insignia local.
@@ -55,10 +62,29 @@ class AvisosEquipoViewModel(
     val hayMas: Boolean get() = avisos.size < total
     val noLeidos: Int get() = avisos.count { it.id !in vistos }
 
+    /** Suscribe los avisos del rol en tiempo real; se re-suscribe al ampliar el límite paginado. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun observar() {
+        val flujo = limiteFlow.flatMapLatest { limiteActual ->
+            if (rolEquipo == null) {
+                repository.observarAvisosAdministracion(0, limiteActual)
+            } else {
+                repository.observarAvisosEquipo(rolEquipo, 0, limiteActual)
+            }
+        }
+        observarStream(flujo) { pagina ->
+            avisos = pagina.avisos
+            total = pagina.total
+        }
+    }
+
     /** Recarga los avisos; si [mas] es `true`, amplía el límite en una página adicional. */
     fun refrescar(mas: Boolean = false) {
         if (mas && (cargando || !hayMas)) return
-        if (mas) limite += PAGINA_COMANDAS
+        if (mas) {
+            limite += PAGINA_COMANDAS
+            limiteFlow.value = limite
+        }
         val solicitud = ++consulta
         val limiteActual = limite
         cargar {
@@ -101,6 +127,7 @@ class AvisosEquipoViewModel(
         avisos = emptyList()
         total = 0
         limite = PAGINA_COMANDAS
+        limiteFlow.value = PAGINA_COMANDAS
         vistos = emptySet()
     }
 }
@@ -112,6 +139,9 @@ class PanelViewModel(
 ) : GestionViewModel(scopeOverride) {
     var resumen by mutableStateOf<ResumenPanel?>(null)
         private set
+
+    /** Suscribe los indicadores del panel de administración en tiempo real. */
+    suspend fun observar() = observarStream(repository.observarResumenPanel()) { resumen = it }
 
     /** Obtiene los indicadores actualizados de producción, atrasos e incidencias abiertas. */
     fun refrescar() = cargar { resumen = repository.resumenPanel() }
@@ -145,6 +175,18 @@ class UsuariosViewModel(
                     (q.isEmpty() || u.nombreCompleto.lowercase().contains(q) || u.email.lowercase().contains(q))
             }
         }
+
+    /** Suscribe la lista de cuentas en tiempo real y asegura el catálogo de roles. */
+    suspend fun observar() {
+        if (roles.isEmpty()) {
+            try {
+                roles = repository.roles()
+            } catch (_: OperacionComandaException) {
+                // El flujo de usuarios reflejará el error de red si persiste.
+            }
+        }
+        observarStream(repository.observarUsuarios()) { usuarios = it }
+    }
 
     /** Carga el catálogo de roles disponibles y el listado completo de cuentas. */
     fun refrescar(limpiarError: Boolean = true) = cargar(limpiarError = limpiarError) {
@@ -233,6 +275,7 @@ class StockViewModel(
     var busqueda by mutableStateOf("")
         private set
     private var limiteMovimientos = PAGINA_COMANDAS
+    private val limiteMovimientosFlow = MutableStateFlow(PAGINA_COMANDAS)
     private var consultaMovimientos = 0
 
     val filtrados: List<InsumoInventario>
@@ -241,6 +284,29 @@ class StockViewModel(
     /** Cantidad de insumos activos en estado bajo o crítico respecto a su stock mínimo. */
     val bajoMinimo: Int get() = insumos.count { it.activo && it.estado != "OK" }
     val hayMasMovimientos: Boolean get() = movimientos.size < totalMovimientos
+
+    /** Suscribe el stock actual y los conteos (pendientes y resueltos) en tiempo real. */
+    suspend fun observar() = coroutineScope {
+        launch { observarStream(repository.observarStock()) { insumos = it } }
+        launch { observarStream(repository.observarConteos("PENDIENTE")) { conteosPendientes = it } }
+        launch {
+            observarStream(repository.observarConteos(null)) { todos ->
+                conteosResueltos = todos.filter { it.estado != "PENDIENTE" }.take(20)
+            }
+        }
+    }
+
+    /** Suscribe el historial paginado de movimientos de inventario en tiempo real. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun observarMovimientos() {
+        val flujo = limiteMovimientosFlow.flatMapLatest { limite ->
+            repository.observarHistorial(null, 0, limite)
+        }
+        observarStream(flujo) { pagina ->
+            movimientos = pagina.movimientos
+            totalMovimientos = pagina.total
+        }
+    }
 
     /** Recarga el stock actual, los conteos pendientes y los 20 conteos resueltos más recientes. */
     fun refrescar() = cargar {
@@ -252,7 +318,10 @@ class StockViewModel(
     /** Carga el historial de movimientos de inventario; con [mas] amplía una página más. */
     fun refrescarMovimientos(mas: Boolean = false) {
         if (mas && (cargando || !hayMasMovimientos)) return
-        if (mas) limiteMovimientos += PAGINA_COMANDAS
+        if (mas) {
+            limiteMovimientos += PAGINA_COMANDAS
+            limiteMovimientosFlow.value = limiteMovimientos
+        }
         val solicitud = ++consultaMovimientos
         val limite = limiteMovimientos
         cargar {
@@ -345,6 +414,7 @@ class StockViewModel(
         totalMovimientos = 0
         busqueda = ""
         limiteMovimientos = PAGINA_COMANDAS
+        limiteMovimientosFlow.value = PAGINA_COMANDAS
     }
 }
 
@@ -356,8 +426,20 @@ class ReportesViewModel(
 ) : GestionViewModel(scopeOverride) {
     var periodo by mutableStateOf(PeriodoReporte.MES)
         private set
+    private val periodoFlow = MutableStateFlow(PeriodoReporte.MES)
     var reporte by mutableStateOf<ReporteGestion?>(null)
         private set
+
+    /** Suscribe el reporte del periodo seleccionado en tiempo real. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun observar() {
+        val flujo = periodoFlow.flatMapLatest { elegido ->
+            val hasta = ahora()
+            val desde = hasta - elegido.dias * DIA_MS
+            repository.observarReporte(desde, hasta)
+        }
+        observarStream(flujo) { reporte = it }
+    }
 
     /** Consulta el reporte del [periodo] activo descartando respuestas obsoletas si cambió. */
     fun refrescar() {
@@ -374,12 +456,14 @@ class ReportesViewModel(
     fun elegirPeriodo(nuevo: PeriodoReporte) {
         if (nuevo == periodo && reporte != null) return
         periodo = nuevo
+        periodoFlow.value = nuevo
         refrescar()
     }
 
     override fun reiniciar() {
         super.reiniciar()
         periodo = PeriodoReporte.MES
+        periodoFlow.value = PeriodoReporte.MES
         reporte = null
     }
 
@@ -395,6 +479,9 @@ class EtapasViewModel(
 ) : GestionViewModel(scopeOverride) {
     var etapas by mutableStateOf<List<EtapaConfig>>(emptyList())
         private set
+
+    /** Suscribe las etapas de producción configuradas en tiempo real. */
+    suspend fun observar() = observarStream(repository.observarEtapas()) { etapas = it }
 
     fun refrescar() = cargar { etapas = repository.etapas() }
 

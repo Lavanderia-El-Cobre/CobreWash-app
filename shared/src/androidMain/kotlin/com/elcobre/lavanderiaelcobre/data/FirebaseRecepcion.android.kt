@@ -37,6 +37,7 @@ import com.elcobre.lavanderiaelcobre.dataconnect.ref
 import com.google.firebase.dataconnect.OptionalVariable
 import com.google.firebase.dataconnect.QueryRef
 import java.util.UUID
+import kotlinx.coroutines.flow.Flow
 
 /** Implementación Android de [RecepcionRepository] respaldada por Firebase Data Connect. */
 actual fun crearRecepcionRepository(): RecepcionRepository = FirebaseRecepcionRepository()
@@ -395,5 +396,86 @@ private class FirebaseRecepcionRepository : RecepcionRepository {
 
     override suspend fun actualizarIncidencia(id: String, estado: EstadoIncidencia): Unit = solicitud {
         dc.actualizarEstadoIncidencia.execute(UUID.fromString(id), IncidenciaEstado.valueOf(estado.name))
+    }
+
+    override fun observarComandas(filtro: FiltroComandas, offset: Int, limit: Int): Flow<PaginaComandas> = suscribirConsulta(
+        crearRef = {
+            dc.getComandasPaginadas.ref {
+                this.limit = limit
+                this.offset = offset
+                if (filtro.estados.isNotEmpty()) estados = filtro.estados.map { ComandaEstado.valueOf(it.name) }
+                filtro.cliente.trim().takeIf { it.isNotEmpty() }?.let { cliente = it }
+            }
+        },
+    ) { data ->
+        PaginaComandas(
+            comandas = data.comandas.map { it.aGestion() },
+            total = data.total.firstOrNull()?._count ?: data.comandas.size,
+            conteos = mapOf(
+                EstadoComanda.PENDIENTE to (data.pendientes.firstOrNull()?._count ?: 0),
+                EstadoComanda.EN_PROCESO to (data.enProceso.firstOrNull()?._count ?: 0),
+                EstadoComanda.FINALIZADA to (data.finalizadas.firstOrNull()?._count ?: 0),
+                EstadoComanda.ENTREGADA to (data.entregadas.firstOrNull()?._count ?: 0),
+                EstadoComanda.ANULADA to (data.anuladas.firstOrNull()?._count ?: 0),
+            ),
+        )
+    }
+
+    override fun observarDetalle(id: String): Flow<ComandaGestion?> = suscribirConsulta(
+        crearRef = { dc.getComandaDetalle.ref(UUID.fromString(id)) },
+    ) { data -> data.comanda?.aGestion() }
+
+    override fun observarCatalogos(): Flow<CatalogosComanda> = suscribirConsulta(
+        crearRef = { dc.getCatalogosComanda.ref() },
+    ) { data ->
+        CatalogosComanda(
+            servicios = data.tipoServicios.map {
+                TipoServicioCatalogo(it.id.toString(), it.nombre, it.precioBase, it.unidadCobro.stringValue, it.precioKg)
+            },
+            prendas = data.tipoPrendas.map { TipoPrendaCatalogo(it.id.toString(), it.nombre) },
+            clientes = data.clientes.map {
+                ClienteFicha(
+                    id = it.id.toString(), nombre = it.nombre, tipo = TipoClienteFicha.desdeCodigo(it.tipoCliente.stringValue),
+                    rut = it.rut, telefono = it.telefono, email = it.email, direccion = it.direccion,
+                )
+            },
+        ).also { catalogoCache = it }
+    }
+
+    override fun observarFichasClientes(): Flow<List<ClienteFicha>> = suscribirConsulta(
+        crearRef = { dc.getFichasClientes.ref() },
+    ) { data ->
+        data.clientes.map { c ->
+            ClienteFicha(
+                id = c.id.toString(), nombre = c.nombre, tipo = TipoClienteFicha.desdeCodigo(c.tipoCliente.stringValue),
+                rut = c.rut, telefono = c.telefono, email = c.email, direccion = c.direccion,
+                creadoEn = fechaCorta(c.creadoEn),
+                comandas = c.comandas_on_cliente.size,
+                comandasActivas = c.comandas_on_cliente.count { EstadoComanda.desdeCodigo(it.estado.stringValue).esActiva },
+                prendas = c.comandas_on_cliente.sumOf { k -> k.comandaDetalles_on_comanda.sumOf { it.cantidad } },
+                totalFacturado = c.comandas_on_cliente
+                    .filter { it.estado.value != ComandaEstado.ANULADA }
+                    .sumOf { it.valorTotal },
+                ultimaComanda = c.comandas_on_cliente.firstOrNull()?.let { fechaCorta(it.fechaRecepcion) },
+            )
+        }
+    }
+
+    override fun observarIncidencias(): Flow<List<IncidenciaGestion>> = suscribirConsulta(
+        crearRef = { dc.getIncidencias.ref() },
+    ) { data ->
+        data.incidenciaComandas.map {
+            IncidenciaGestion(
+                id = it.id.toString(),
+                motivo = it.motivo,
+                descripcion = it.descripcion.orEmpty(),
+                estado = EstadoIncidencia.desdeCodigo(it.estado.stringValue),
+                fecha = fechaHora(it.fecha),
+                comandaId = it.comanda.id.toString(),
+                numeroComanda = it.comanda.numeroComanda,
+                cliente = it.comanda.cliente.nombre,
+                reportadaPor = nombreCompleto(it.reportadaPor.nombre, it.reportadaPor.apellido),
+            )
+        }
     }
 }

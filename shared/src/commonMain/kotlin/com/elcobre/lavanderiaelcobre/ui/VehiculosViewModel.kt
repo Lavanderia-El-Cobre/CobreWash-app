@@ -162,6 +162,33 @@ class VehiculosViewModel(
         repository?.descartarReintentos()
     }
 
+    /** Suscribe vehículos, conductores y chequeos en tiempo real mientras la sesión esté activa. */
+    suspend fun observarFlota() {
+        val repo = repository ?: return
+        if (!habilitado) return
+        val inicio = generacion
+        var esperando = _vehiculos.isEmpty()
+        if (esperando) cargando = true
+        error = null
+        try {
+            repo.observarFlota().collect { remota ->
+                if (inicio != generacion) return@collect
+                aplicarFlotaRemota(remota.vehiculos, remota.conductores, remota.chequeos)
+                error = null
+                if (esperando) {
+                    esperando = false
+                    cargando = false
+                }
+            }
+        } catch (causa: OperacionComandaException) {
+            if (inicio == generacion) {
+                error = causa.message ?: "No se pudo sincronizar la flota de vehículos."
+            }
+        } finally {
+            if (esperando && inicio == generacion) cargando = false
+        }
+    }
+
     /** Consulta vehículos, conductores y chequeos en el repositorio si la sesión está habilitada. */
     fun refrescarFlota() {
         val repo = repository ?: return

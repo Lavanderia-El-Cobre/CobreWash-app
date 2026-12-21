@@ -14,7 +14,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +30,7 @@ import com.elcobre.lavanderiaelcobre.data.model.ConteoGestion
 import com.elcobre.lavanderiaelcobre.data.model.MovimientoInventario
 import com.elcobre.lavanderiaelcobre.data.model.NuevoInsumoInput
 import com.elcobre.lavanderiaelcobre.data.model.TipoMovimientoInventario
+import com.elcobre.lavanderiaelcobre.ui.SuscripcionActiva
 import com.elcobre.lavanderiaelcobre.ui.components.AvisoExito
 import com.elcobre.lavanderiaelcobre.ui.components.ButtonVariant
 import com.elcobre.lavanderiaelcobre.ui.components.ChipTono
@@ -90,7 +90,7 @@ private sealed interface HojaStock {
 fun StockScreen(vm: StockViewModel, applySystemBarsInsets: Boolean = true) {
     var vista by rememberSaveable { mutableStateOf(VistaStock.STOCK) }
     var hoja by remember { mutableStateOf<HojaStock?>(null) }
-    LaunchedEffect(vista) { if (vista == VistaStock.MOVIMIENTOS) vm.refrescarMovimientos() }
+    SuscripcionActiva(vista) { if (vista == VistaStock.MOVIMIENTOS) vm.observarMovimientos() }
     LargeTitleScreen(
         title = "Inventario",
         subtitle = "${vm.insumos.size} insumos · ${vm.bajoMinimo} bajo el mínimo · ${vm.conteosPendientes.size} conteos por revisar",

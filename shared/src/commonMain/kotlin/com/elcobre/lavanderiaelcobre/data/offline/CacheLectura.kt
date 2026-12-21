@@ -83,6 +83,31 @@ object CacheLectura {
         }
     }
 
+    /** Guarda una copia local recién recibida del servidor (p. ej. desde una suscripción en tiempo real). */
+    suspend fun <T> guardar(clave: String, serializador: KSerializer<T>, valor: T) {
+        val uid = AccionesSinConexion.uid() ?: return
+        val genInicial = generacion.value
+        val almacen = fabrica?.invoke("${clave}_${uid.filter(Char::isLetterOrDigit)}") ?: return
+        withContext(dispatcher) {
+            mutex.withLock {
+                if (generacion.value == genInicial && AccionesSinConexion.uid() == uid) {
+                    runCatching { almacen.escribir(json.encodeToString(serializador, valor)) }
+                    _desdeCache.value = false
+                }
+            }
+        }
+    }
+
+    /** Lee la última copia guardada de forma segura en hilo IO; marca [desdeCache] si existe. */
+    suspend fun <T> leerGuardado(clave: String, serializador: KSerializer<T>): T? {
+        val uid = AccionesSinConexion.uid() ?: return null
+        val almacen = fabrica?.invoke("${clave}_${uid.filter(Char::isLetterOrDigit)}") ?: return null
+        val texto = withContext(dispatcher) { mutex.withLock { runCatching { almacen.leer() }.getOrNull() } }
+        val valor = texto?.let { runCatching { json.decodeFromString(serializador, it) }.getOrNull() }
+        if (valor != null) _desdeCache.value = true
+        return valor
+    }
+
     /** Copia guardada sin consultar el servidor (por ejemplo, para resolver un QR sin conexión). */
     fun <T> guardado(clave: String, serializador: KSerializer<T>): T? {
         val uid = AccionesSinConexion.uid() ?: return null

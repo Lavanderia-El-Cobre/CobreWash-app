@@ -61,7 +61,7 @@ fun InicioAdminScreen(
         },
     ) {
         item(key = "estado") { EstadoCarga(vm.cargando, vm.error, Modifier.readableWidth()) }
-        if (resumen == null && vm.cargando) {
+        if (debeMostrarSkeleton(vm)) {
             item(key = "cargando") { PanelHueso(etiqueta = "Cargando panel…", modifier = Modifier.readableWidth()) }
             return@LargeTitleScreen
         }
@@ -102,6 +102,10 @@ fun InicioAdminScreen(
         }
     }
 }
+
+/** Muestra el skeleton mientras llega el primer resumen sin parpadear a ceros. */
+private fun debeMostrarSkeleton(vm: PanelViewModel): Boolean =
+    vm.resumen == null && (vm.cargando || vm.error == null)
 
 /** Tarjeta compacta de comanda en el panel; resalta con franja roja si presenta atraso. */
 @Composable
